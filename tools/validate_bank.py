@@ -29,8 +29,8 @@ def main():
     with open(DATA, encoding='utf-8') as f:
         qs = json.load(f)
 
-    if len(qs) != 200:
-        errors.append(f'총 문항 수가 200이 아닙니다: {len(qs)}')
+    if len(qs) != 400:
+        errors.append(f'총 문항 수가 400이 아닙니다: {len(qs)}')
 
     counts = Counter()
     dist = defaultdict(Counter)
@@ -66,10 +66,10 @@ def main():
         counts[q['subject']] += 1
 
     for s in SUBJECTS:
-        if counts[s] != 20:
-            errors.append(f'{s}: 문항 수 {counts[s]} (20이어야 함)')
+        if counts[s] != 40:
+            errors.append(f'{s}: 문항 수 {counts[s]} (40이어야 함)')
         d = dist[s]
-        if sorted(d.values()) != [5, 5, 5, 5]:
+        if sorted(d.values()) != [10, 10, 10, 10]:
             errors.append(f'{s}: 정답 분포 불균형 {dict(sorted(d.items()))}')
     dup = [k for k, v in stems.items() if v > 1]
     if dup:
@@ -99,12 +99,14 @@ def main():
         d = dist[s]
         print(f'  [{group:8s}] {name:8s} {s:12s} 문항 {counts[s]:2d} | 정답분포 ①{d[0]} ②{d[1]} ③{d[2]} ④{d[3]}')
     print(f'  총 문항: {len(qs)} | 중복 지문: {len(dup)} | 금지 문자열 파일: {len(set(hits))}')
+    new_ids = [q for q in qs if q.get('id', '').rsplit('-', 1)[-1].isdigit() and int(q['id'].rsplit('-', 1)[-1]) >= 21]
+    print(f'  신규(21~40) 문항: {len(new_ids)} | 기존(01~20) 문항: {len(qs) - len(new_ids)}')
     if errors:
         print('\n[실패]')
         for e in errors:
             print(' -', e)
         sys.exit(1)
-    print('\n[통과] 10과목 × 20문항 = 200문항, 4개 보기, answer 0..3, 빈 텍스트/중복 0건, 정답 분포 균형(과목별 5/5/5/5), 금지 문자열 0건')
+    print('\n[통과] 10과목 × 40문항 = 400문항, 4개 보기, answer 0..3, 빈 텍스트/중복 0건, 정답 분포 균형(과목별 10/10/10/10), 금지 문자열 0건')
 
 if __name__ == '__main__':
     main()

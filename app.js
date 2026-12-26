@@ -23,8 +23,8 @@
 
   var CIRCLED = ['①', '②', '③', '④'];
   var EXAM_SIZE = 5;
-  var DEFAULT_SUBJECTS = ['sociology', 'pedagogy', 'psychology', 'history', 'physiology'];
-  var PRESET_ELECTIVES = ['sociology', 'pedagogy', 'psychology', 'physiology'];
+  var DEFAULT_SUBJECTS = ['sociology', 'pedagogy', 'psychology', 'history', 'ethics'];
+  var PRESET_ELECTIVES = ['sociology', 'pedagogy', 'psychology', 'history'];
 
   var LS = {
     wrong: 'sportsExam.v1.wrong',
@@ -819,7 +819,7 @@
         var wc = wrongCountFor(sid);
         return '<button type="button" class="subject-card" data-action="start-practice" data-subject="' + sid + '" data-testid="subject-card-' + sid + '">' +
           '<h4>' + esc(subjectName(sid)) + '</h4>' +
-          '<span class="meta">20문항 · ' + accHtml + '</span>' +
+          '<span class="meta">' + ((state.bySubject[sid] || []).length) + '문항 · ' + accHtml + '</span>' +
           '<span class="wrong-cnt">저장된 오답 <b>' + wc + '</b>문항</span>' +
         '</button>';
       }).join('');
@@ -1240,7 +1240,7 @@
           '<div style="margin-top:8px"><a href="https://sqms.kspo.or.kr/exam/wrQnaList.kspo" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">KSPO 시험 사이트 열기</a></div>' +
         '</div>' +
         '<div class="notice amber" style="margin-top:10px"><b>정답 가안이 아닌 최종정답 기준으로 확인하는 것을 권장합니다.</b> 가안과 최종정답이 달라지는 문항이 있을 수 있으므로, 복습은 최종정답 공고를 기준으로 하세요.</div>' +
-        '<div class="notice" style="margin-top:8px">이 앱의 200문항(10과목 × 20문항)은 학습용으로 새로 출제한 자체 문제은행이며 공식 기출문제가 아닙니다.</div>' +
+        '<div class="notice" style="margin-top:8px">이 앱의 400문항(10과목 × 40문항)은 학습용으로 새로 출제한 자체 문제은행이며 공식 기출문제가 아닙니다.</div>' +
       '</section>';
   }
 
