@@ -45,18 +45,24 @@
    - 실기·구술 6단계 진행 흐름
    - 응시 체크리스트(`localStorage` 저장)
    - 국민체육진흥공단(KSPO) 공식 기출·최종정답 확인 링크 안내
+5. **실기·구술** (종목 선택 확장 구조)
+   - 종목 선택 칩: **보디빌딩**(2급, 활성) · **파크골프**(자료 준비 중 — JSON만 채우면 바로 열림)
+   - **실기 체크리스트 & 모의 세트**: 상체(14) / 하체·복부(4) / 규정포즈(7) = 25동작·체크포인트 106개, 체크 진행률 `localStorage` 저장, `M-3 ~ M-11`(남자) 5동작 세트 랜덤 뽑기
+   - **구술 플래시카드 & 모의 구술**: 30문항(규정 3 · 응급처치 3 · 운동·트레이닝 20 · 생활체육 4), 카테고리 필터, 모범답안 보기/숨기기, 핵심 키워드 칩, 자신 있음/다시 보기 표시(`localStorage`), 실제 배점(규정 2문항 40점 + 지도방법 2문항 40점)대로 자동 추첨하는 랜덤 4문항 모의 구술
+   - 실기·구술 기록만 따로 초기화(필기 학습 기록은 유지)
 
 ## 파일 구조
 
 ```
 index.html          화면 뼈대
 style.css           스타일(모바일 우선, PC 반응형)
-app.js              앱 로직(모의고사·연습·오답노트·가이드)
+app.js              앱 로직(모의고사·연습·실기·구술·오답노트·가이드)
 data/questions.json 400문항 문제은행
+data/practical_oral.json  실기 체크리스트(보디빌딩 2급 25동작·모의 세트 9개)와 구술 30문항
 manifest.json       PWA 매니페스트
-sw.js               오프라인 캐시(network-first)
+sw.js               오프라인 캐시(network-first, v1.4.0)
 icons/              앱 아이콘
-tools/validate_bank.py  문항 은행·금지 문자열 검증 스크립트
+tools/validate_bank.py  문항 은행·실기·구술 데이터·금지 문자열 검증 스크립트
 ```
 
 ## 문제 데이터 스키마
@@ -79,5 +85,29 @@ tools/validate_bank.py  문항 은행·금지 문자열 검증 스크립트
 
 ```bash
 python3 -m http.server 8811        # 저장소 루트에서 실행 후 http://localhost:8811/
-python3 tools/validate_bank.py     # 10과목 × 40문항, 정답 분포, 중복, 금지 문자열 검증
+python3 tools/validate_bank.py     # 10과목 × 40문항 + 실기·구술 데이터(동작 25·세트 9·구술 30), 금지 문자열 검증
 ```
+
+## 실기·구술 데이터 스키마 (`data/practical_oral.json`)
+
+```json
+{
+  "events": [
+    {
+      "id": "bodybuilding", "name": "보디빌딩", "level": "2급", "status": "ready",
+      "practical": {
+        "groups": [{"id": "upper", "name": "상체"}],
+        "items": [{"id": "bb-p-q02", "code": "Q2", "name": "덤벨 프레스", "en": "dumbbell press", "group": "upper", "checkpoints": ["..."], "correction": "..."}],
+        "sets": [{"id": "M-7", "label": "M-7 (남자)", "gender": "남자", "items": ["bb-p-q02", "bb-p-q12", "bb-p-q17", "bb-p-q20", "bb-p-q27"]}]
+      },
+      "oral": {
+        "categories": [{"id": "rules", "name": "규정", "score": "규정 40점"}],
+        "items": [{"id": "bb-o-01", "no": 1, "category": "rules", "sourceNo": "규정 Q1", "question": "...", "keywords": ["..."], "answer": "..."}]
+      }
+    }
+  ]
+}
+```
+
+새 종목(예: 파크골프)은 `events`에 `status: "ready"` 항목을 추가하고 같은 스키마로 채우면 탭이 열립니다.
+보디빌딩 실기·구술 자료는 사용자 전달 원문(2026-12-27)을 바탕으로 오기·오타를 교정한 학습용 정리본입니다.

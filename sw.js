@@ -1,5 +1,5 @@
 /* 스포츠지도사 필기 온라인 모의고사 — 오프라인 캐시 (network-first) */
-var CACHE_NAME = 'sports-exam-v1.3.0';
+var CACHE_NAME = 'sports-exam-v1.4.0';
 var ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ var ASSETS = [
   './app.js',
   './manifest.json',
   './data/questions.json',
+  './data/practical_oral.json',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

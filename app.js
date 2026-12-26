@@ -31,7 +31,9 @@
     bookmarks: 'sportsExam.v1.bookmarks',
     practice: 'sportsExam.v1.practice',
     history: 'sportsExam.v1.history',
-    checklist: 'sportsExam.v1.checklist'
+    checklist: 'sportsExam.v1.checklist',
+    practicalChecks: 'sportsExam.v1.practicalChecks',
+    oralMarks: 'sportsExam.v1.oralMarks'
   };
 
   var CHECKLIST = [
@@ -57,7 +59,17 @@
     practiceOptions: { order: 'seq', difficulty: 'all' },
     practice: null,
     notesTab: 'wrong',
-    notesSubject: 'all'
+    notesSubject: 'all',
+    practicalData: null,
+    practical: {
+      eventId: 'bodybuilding',
+      sub: 'practical',
+      pGroup: 'all',
+      pSet: null,
+      oCat: 'all',
+      oReveal: {},
+      mock: null
+    }
   };
 
   var els = {};
@@ -315,6 +327,7 @@
   function renderView(view) {
     if (view === 'exam') renderExamView();
     else if (view === 'practice') renderPracticeView();
+    else if (view === 'practical') renderPracticalView();
     else if (view === 'notes') renderNotesView();
     else if (view === 'guide') renderGuideView();
   }
@@ -1258,6 +1271,516 @@
   }
 
   /* =========================================================
+     실기·구술 (보디빌딩 2급 · 종목 선택 확장 구조)
+     ========================================================= */
+  var CIRCLED5 = ['①', '②', '③', '④', '⑤', '⑥'];
+
+  function practicalCheckStore() {
+    var v = getJSON(LS.practicalChecks, {});
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  }
+
+  function oralMarkStore() {
+    var v = getJSON(LS.oralMarks, {});
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  }
+
+  function isPracChecked(store, itemId, idx) {
+    var arr = store[itemId];
+    return !!(arr && arr[idx]);
+  }
+
+  function pracItemDone(store, item) {
+    var n = 0;
+    for (var i = 0; i < item.checkpoints.length; i++) {
+      if (isPracChecked(store, item.id, i)) n += 1;
+    }
+    return n;
+  }
+
+  function practicalEvent(eventId) {
+    var data = state.practicalData;
+    if (!data || !Array.isArray(data.events) || !data.events.length) return null;
+    var id = eventId || state.practical.eventId;
+    for (var i = 0; i < data.events.length; i++) {
+      if (data.events[i].id === id) return data.events[i];
+    }
+    return data.events[0];
+  }
+
+  function practicalGroupName(ev, groupId) {
+    var groups = (ev.practical && ev.practical.groups) || [];
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].id === groupId) return groups[i].name;
+    }
+    return groupId;
+  }
+
+  function practicalById(ev, id) {
+    var items = (ev && ev.practical && ev.practical.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].id === id) return items[i];
+    }
+    return null;
+  }
+
+  function oralCategory(ev, catId) {
+    var cats = (ev && ev.oral && ev.oral.categories) || [];
+    for (var i = 0; i < cats.length; i++) {
+      if (cats[i].id === catId) return cats[i];
+    }
+    return { id: catId, name: catId, score: '' };
+  }
+
+  function oralById(ev, id) {
+    var items = (ev && ev.oral && ev.oral.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].id === id) return items[i];
+    }
+    return null;
+  }
+
+  function oralAnswerHtml(text) {
+    return esc(text).replace(/\n/g, '<br>');
+  }
+
+  function oralMarkBadge(mark) {
+    if (mark === 'confident') return '<span class="omark omark-conf">자신 있음</span>';
+    if (mark === 'review') return '<span class="omark omark-review">다시 보기</span>';
+    return '';
+  }
+
+  function renderKeywords(o, testid) {
+    return '<div class="kw-row" data-testid="' + esc(testid) + '">' +
+      '<span class="kw-label">핵심 키워드</span>' +
+      o.keywords.map(function (k) { return '<span class="kw-chip">' + esc(k) + '</span>'; }).join('') +
+    '</div>';
+  }
+
+  function renderPracticalView() {
+    var host = els.viewPractical;
+    if (!host) return;
+    if (!state.practicalData) {
+      host.innerHTML = '<div class="card" data-testid="practical-empty"><div class="empty-state"><b>실기·구술 자료를 불러오지 못했습니다.</b>인터넷 연결을 확인한 뒤 새로고침해 주세요.</div></div>';
+      return;
+    }
+    var ev = practicalEvent();
+    var p = state.practical;
+    var html = '<p class="page-lead">종목별 <b>실기 체크포인트</b>와 <b>구술 모범답안</b>으로 실기·구술 시험을 연습합니다. 체크한 항목과 자신 있음·다시 보기 표시는 이 기기에 저장됩니다.</p>';
+    html += renderPracticalEventCard(ev);
+    if (!ev || ev.status !== 'ready') {
+      html += '<section class="card" data-testid="practical-coming-soon"><div class="empty-state"><b>' + esc(ev ? ev.name : '종목') + ' 실기·구술 자료 준비 중</b>' + esc((ev && ev.summary) || '자료가 준비되면 이 종목을 바로 열 수 있습니다.') + '</div></section>';
+      host.innerHTML = html;
+      return;
+    }
+    html += p.sub === 'oral' ? renderOralPane(ev) : renderPracticalPane(ev);
+    html += '<section class="card reset-card" data-testid="practical-reset-section">' +
+      '<p class="small muted" style="margin:0 0 8px"><b>실기·구술 기록 초기화</b> — 체크포인트 체크와 구술 자신 있음·다시 보기 표시만 지웁니다. 필기 학습 기록은 그대로 유지됩니다.</p>' +
+      '<button type="button" class="btn btn-danger btn-block" data-action="reset-practical" data-testid="reset-practical">실기·구술 기록 초기화</button>' +
+    '</section>';
+    host.innerHTML = html;
+  }
+
+  function renderPracticalEventCard(ev) {
+    var events = state.practicalData.events || [];
+    var chips = events.map(function (e) {
+      var ready = e.status === 'ready';
+      var pressed = ev && e.id === ev.id;
+      var badge = ready
+        ? '<span class="badge badge-level">' + esc(e.level || '') + '</span>'
+        : '<span class="badge badge-soon">자료 준비 중</span>';
+      return '<button type="button" class="chip' + (ready ? '' : ' chip-soon') + '" data-action="pevent" data-event="' + esc(e.id) + '" aria-pressed="' + (pressed ? 'true' : 'false') + '"' + (ready ? '' : ' disabled') + ' data-testid="event-' + esc(e.id) + '">' + esc(e.name) + ' ' + badge + '</button>';
+    }).join('');
+    var sub = state.practical.sub;
+    return '<section class="card" data-testid="event-card">' +
+      '<div class="prac-label">종목 선택</div>' +
+      '<div class="chips" data-testid="event-chips">' + chips + '</div>' +
+      '<div class="seg sub-seg" role="group" aria-label="실기·구술 구분">' +
+        '<button type="button" data-action="psub" data-sub="practical" aria-pressed="' + (sub === 'practical' ? 'true' : 'false') + '" data-testid="sub-practical">실기 체크리스트 &amp; 모의 세트</button>' +
+        '<button type="button" data-action="psub" data-sub="oral" aria-pressed="' + (sub === 'oral' ? 'true' : 'false') + '" data-testid="sub-oral">구술 플래시카드 &amp; 모의 구술</button>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function renderPracticalCard(ev, item, store, opts) {
+    opts = opts || {};
+    var prefix = opts.prefix || 'pcheck';
+    var testPrefix = opts.testPrefix || 'prac-item';
+    var progPrefix = opts.progressPrefix || 'prac-progress';
+    var notePrefix = opts.notePrefix || 'prac-note';
+    var code = String(item.id || '').split('-').pop().toLowerCase();
+    var done = pracItemDone(store, item);
+    var labels = item.checkpoints.map(function (cp, idx) {
+      var checked = isPracChecked(store, item.id, idx);
+      return '<label class="check-item' + (checked ? ' is-checked' : '') + '">' +
+        '<input type="checkbox" data-action="pcheck" data-item="' + esc(item.id) + '" data-idx="' + idx + '"' + (checked ? ' checked' : '') + ' data-testid="' + prefix + '-' + code + '-' + idx + '">' +
+        '<span>' + CIRCLED5[idx] + ' ' + esc(cp) + '</span>' +
+      '</label>';
+    }).join('');
+    return '<article class="prac-item" data-testid="' + testPrefix + '-' + code + '">' +
+      '<div class="prac-item-head">' +
+        '<span class="qcode">' + esc(item.code) + '</span>' +
+        '<h4 class="prac-name">' + esc(item.name) + (item.en ? ' <span class="prac-en">' + esc(item.en) + '</span>' : '') + '</h4>' +
+        '<span class="badge badge-group badge-group-' + esc(item.group) + '">' + esc(practicalGroupName(ev, item.group)) + '</span>' +
+        '<span class="prac-done' + (done === item.checkpoints.length ? ' is-full' : '') + '" data-testid="' + progPrefix + '-' + code + '">' + done + ' / ' + item.checkpoints.length + '</span>' +
+      '</div>' +
+      (item.correction ? '<div class="notice prac-note" data-testid="' + notePrefix + '-' + code + '"><b>정정 안내</b> · ' + esc(item.correction) + '</div>' : '') +
+      '<div class="check-list prac-checks">' + labels + '</div>' +
+    '</article>';
+  }
+
+  function renderPracticalPane(ev) {
+    var store = practicalCheckStore();
+    var items = (ev.practical && ev.practical.items) || [];
+    var groups = (ev.practical && ev.practical.groups) || [];
+    var sets = (ev.practical && ev.practical.sets) || [];
+    var totalCp = 0, doneCp = 0;
+    items.forEach(function (it) { totalCp += it.checkpoints.length; doneCp += pracItemDone(store, it); });
+    var pct = totalCp ? Math.round(doneCp / totalCp * 100) : 0;
+    var g = state.practical.pGroup;
+    var filtered = g === 'all' ? items : items.filter(function (it) { return it.group === g; });
+    var setRange = sets.length ? (sets[0].id + ' ~ ' + sets[sets.length - 1].id + ' ' + (sets[0].gender || '')) : '';
+
+    var html = '<section class="card prac-summary" data-testid="practical-summary">' +
+      '<div class="prac-summary-head">' +
+        '<div>' +
+          '<h2 class="prac-h2">' + esc(ev.name + ' ' + ev.level + ' 실기 체크리스트') + '</h2>' +
+          '<p class="small muted prac-summary-sub">동작 ' + items.length + '개 · 체크포인트 ' + totalCp + '개 · 모의 세트 ' + sets.length + '개(' + esc(setRange) + ')</p>' +
+        '</div>' +
+        '<div class="prac-total"><b data-testid="practical-total-progress">' + doneCp + ' / ' + totalCp + '</b><span>전체 체크</span></div>' +
+      '</div>' +
+      '<div class="progress-track" style="margin-top:10px"><div class="progress-fill" data-testid="practical-total-bar" style="width:' + pct + '%"></div></div>' +
+    '</section>';
+
+    html += '<section class="card mock-set-card" data-testid="mock-set-card">' +
+      '<div class="mock-set-head">' +
+        '<div>' +
+          '<h3 class="prac-h3">랜덤 실기 모의 세트</h3>' +
+          '<p class="small muted" style="margin:2px 0 0">실제 시험처럼 5개 동작(상체 2 · 하체·복부 2 · 규정포즈 1)을 한 세트로 뽑아 점검합니다.</p>' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="draw-set" data-testid="draw-set">' + (state.practical.pSet ? '다시 뽑기' : '세트 뽑기') + '</button>' +
+      '</div>';
+    if (state.practical.pSet) {
+      var ms = state.practical.pSet;
+      var setItems = ms.items.map(function (id) { return practicalById(ev, id); }).filter(Boolean);
+      var sTotal = 0, sDone = 0;
+      setItems.forEach(function (it) { sTotal += it.checkpoints.length; sDone += pracItemDone(store, it); });
+      html += '<div class="mock-result" data-testid="mock-set-result">' +
+        '<div class="mock-set-title"><b data-testid="mock-set-id">' + esc(ms.id) + '</b><span>' + esc((ms.gender || '') + ' 세트 · ' + setItems.length + '개 동작') + '</span><span class="prac-done' + (sDone === sTotal ? ' is-full' : '') + '" data-testid="mock-set-progress">' + sDone + ' / ' + sTotal + ' 체크</span></div>' +
+        setItems.map(function (it) {
+          return renderPracticalCard(ev, it, store, { prefix: 'mcheck', testPrefix: 'mock-item', progressPrefix: 'mock-progress', notePrefix: 'mock-note' });
+        }).join('') +
+        '<button type="button" class="btn btn-ghost btn-sm mock-clear" data-action="clear-set" data-testid="clear-set">세트 닫기</button>' +
+      '</div>';
+    }
+    html += '</section>';
+
+    html += '<div class="section-title">동작별 체크리스트 <span class="count">' + filtered.length + '개 표시</span></div>';
+    html += '<div class="chips" data-testid="pgroup-chips">';
+    var filterDefs = [{ id: 'all', name: '전체' }].concat(groups);
+    filterDefs.forEach(function (f) {
+      var cnt = f.id === 'all' ? items.length : items.filter(function (it) { return it.group === f.id; }).length;
+      html += '<button type="button" class="chip" data-action="pgroup" data-group="' + esc(f.id) + '" aria-pressed="' + (g === f.id ? 'true' : 'false') + '" data-testid="pgroup-' + esc(f.id) + '">' + esc(f.name) + ' <b>' + cnt + '</b></button>';
+    });
+    html += '</div>';
+    html += '<div class="prac-list" data-testid="prac-list">' + filtered.map(function (it) {
+      return renderPracticalCard(ev, it, store, {});
+    }).join('') + '</div>';
+    if (!filtered.length) html += '<div class="card"><div class="empty-state">표시할 동작이 없습니다.</div></div>';
+    return html;
+  }
+
+  function renderOralPane(ev) {
+    var p = state.practical;
+    var items = (ev.oral && ev.oral.items) || [];
+    var cats = (ev.oral && ev.oral.categories) || [];
+    var marks = oralMarkStore();
+    var shown = p.oCat === 'all' ? items : items.filter(function (o) { return o.category === p.oCat; });
+    var confCount = 0, reviewCount = 0;
+    items.forEach(function (o) {
+      if (marks[o.id] === 'confident') confCount += 1;
+      else if (marks[o.id] === 'review') reviewCount += 1;
+    });
+    var allRevealed = shown.length > 0 && shown.every(function (o) { return !!p.oReveal[o.id]; });
+    var catSummary = cats.map(function (c) {
+      var n = items.filter(function (o) { return o.category === c.id; }).length;
+      return c.name + ' ' + n;
+    }).join(' · ');
+
+    var html = '<section class="card oral-summary" data-testid="oral-summary">' +
+      '<div class="prac-summary-head">' +
+        '<div>' +
+          '<h2 class="prac-h2">' + esc(ev.name + ' ' + ev.level + ' 구술 플래시카드') + '</h2>' +
+          '<p class="small muted prac-summary-sub">문항 ' + items.length + '개 · ' + esc(catSummary) + '</p>' +
+        '</div>' +
+        '<div class="prac-total"><b><span data-testid="oral-conf-count">' + confCount + '</span> / <span data-testid="oral-review-count">' + reviewCount + '</span></b><span>자신 있음 / 다시 보기</span></div>' +
+      '</div>' +
+      '<div class="oral-summary-actions">' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-action="otoggle-all" data-testid="oral-toggle-all">' + (allRevealed ? '모범답안 모두 숨기기' : '모범답안 모두 보기') + '</button>' +
+      '</div>' +
+    '</section>';
+
+    html += '<section class="card mock-oral-card" data-testid="mock-oral-card">';
+    if (!p.mock) {
+      html += '<h3 class="prac-h3">랜덤 4문항 모의 구술</h3>' +
+        '<p class="small muted" style="margin:4px 0 10px">실제 구술 배점처럼 <b>규정 2문항 40점</b> + <b>지도방법(운동·응급·생활체육) 2문항 40점</b>을 자동으로 뽑아 한 문제씩 연습합니다.</p>' +
+        '<button type="button" class="btn btn-primary btn-block" data-action="start-mock" data-testid="start-mock">4문항 모의 구술 시작</button>';
+    } else if (p.mock.done) {
+      html += renderMockOralResult(ev, p.mock);
+    } else {
+      html += renderMockOralSession(ev, p.mock);
+    }
+    html += '</section>';
+
+    html += '<div class="section-title">구술 문항 <span class="count">' + shown.length + '개 표시</span></div>';
+    html += '<div class="chips" data-testid="ocat-chips">';
+    var catDefs = [{ id: 'all', name: '전체' }].concat(cats);
+    catDefs.forEach(function (c) {
+      var cnt = c.id === 'all' ? items.length : items.filter(function (o) { return o.category === c.id; }).length;
+      html += '<button type="button" class="chip" data-action="ocat" data-cat="' + esc(c.id) + '" aria-pressed="' + (p.oCat === c.id ? 'true' : 'false') + '" data-testid="ocat-' + esc(c.id) + '">' + esc(c.name) + ' <b>' + cnt + '</b></button>';
+    });
+    html += '</div>';
+
+    html += '<div class="oral-list" data-testid="oral-list">' + shown.map(function (o) {
+      var cat = oralCategory(ev, o.category);
+      var revealed = !!p.oReveal[o.id];
+      var mark = marks[o.id] || '';
+      var no = (o.no < 10 ? '0' : '') + o.no;
+      return '<article class="oral-card' + (mark ? ' is-' + mark : '') + '" data-testid="oral-card-' + no + '">' +
+        '<div class="oral-card-top">' +
+          '<span class="obadge obadge-' + esc(o.category) + '">' + esc(cat.name) + '</span>' +
+          '<span class="badge badge-score">' + esc(cat.score) + '</span>' +
+          oralMarkBadge(mark) +
+        '</div>' +
+        '<h3 class="oral-q" data-testid="oral-question-' + no + '">' + esc(o.question) + '</h3>' +
+        renderKeywords(o, 'oral-keywords-' + no) +
+        '<div class="oral-actions">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-action="oreveal" data-id="' + esc(o.id) + '" aria-expanded="' + (revealed ? 'true' : 'false') + '" data-testid="oral-reveal-' + no + '">' + (revealed ? '모범답안 숨기기' : '모범답안 보기') + '</button>' +
+          '<button type="button" class="btn btn-sm omark-btn omark-conf-btn" data-action="omark" data-id="' + esc(o.id) + '" data-mark="confident" aria-pressed="' + (mark === 'confident' ? 'true' : 'false') + '" data-testid="oral-conf-' + no + '">자신 있음</button>' +
+          '<button type="button" class="btn btn-sm omark-btn omark-review-btn" data-action="omark" data-id="' + esc(o.id) + '" data-mark="review" aria-pressed="' + (mark === 'review' ? 'true' : 'false') + '" data-testid="oral-review-' + no + '">다시 보기</button>' +
+        '</div>' +
+        (revealed ? '<div class="oral-answer" data-testid="oral-answer-' + no + '">' + oralAnswerHtml(o.answer) + '</div>' : '') +
+      '</article>';
+    }).join('') + '</div>';
+    if (!shown.length) html += '<div class="card"><div class="empty-state">표시할 구술 문항이 없습니다.</div></div>';
+    return html;
+  }
+
+  function renderMockOralSession(ev, mock) {
+    var id = mock.ids[mock.index];
+    var o = oralById(ev, id);
+    if (!o) return '';
+    var cat = oralCategory(ev, o.category);
+    var revealed = !!mock.revealedMap[id];
+    var mark = mock.marks[id] || '';
+    var isLast = mock.index === mock.ids.length - 1;
+    return '<div class="mock-oral-session" data-testid="mock-oral-session">' +
+      '<div class="mock-oral-top">' +
+        '<span class="obadge obadge-' + esc(o.category) + '">' + esc(cat.name) + '</span>' +
+        '<span class="badge badge-score">' + esc(cat.score) + '</span>' +
+        '<span class="mock-oral-pos" data-testid="mock-oral-pos">' + (mock.index + 1) + ' / ' + mock.ids.length + '</span>' +
+      '</div>' +
+      '<h3 class="oral-q" data-testid="mock-oral-question">' + esc(o.question) + '</h3>' +
+      renderKeywords(o, 'mock-oral-keywords') +
+      (revealed
+        ? '<div class="oral-answer" data-testid="mock-oral-answer">' + oralAnswerHtml(o.answer) + '</div>' +
+          '<div class="omark-row" role="group" aria-label="자기 점검">' +
+            '<button type="button" class="btn btn-sm omark-btn omark-conf-btn" data-action="mock-mark" data-mark="confident" aria-pressed="' + (mark === 'confident' ? 'true' : 'false') + '" data-testid="mock-conf">자신 있음</button>' +
+            '<button type="button" class="btn btn-sm omark-btn omark-review-btn" data-action="mock-mark" data-mark="review" aria-pressed="' + (mark === 'review' ? 'true' : 'false') + '" data-testid="mock-review">다시 보기</button>' +
+          '</div>'
+        : '<button type="button" class="btn btn-primary btn-block" data-action="mock-reveal" data-testid="mock-reveal">모범답안 보기</button>') +
+      '<div class="mock-oral-nav">' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-action="mock-prev" data-testid="mock-prev"' + (mock.index === 0 ? ' disabled' : '') + '>이전</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="mock-next" data-testid="mock-next">' + (isLast ? '결과 보기' : '다음 문제') + '</button>' +
+      '</div>' +
+      '<button type="button" class="btn btn-ghost btn-sm mock-close-btn" data-action="mock-close" data-testid="mock-close">모의 구술 그만두기</button>' +
+    '</div>';
+  }
+
+  function renderMockOralResult(ev, mock) {
+    var conf = 0, review = 0;
+    var rows = mock.ids.map(function (id, i) {
+      var o = oralById(ev, id);
+      if (!o) return '';
+      var cat = oralCategory(ev, o.category);
+      var mark = mock.marks[id] || '';
+      if (mark === 'confident') conf += 1;
+      else if (mark === 'review') review += 1;
+      return '<li class="mock-review-item" data-testid="mock-review-item-' + (i + 1) + '">' +
+        '<div class="mock-review-head"><span class="obadge obadge-' + esc(o.category) + '">' + esc(cat.name) + '</span> <span class="badge badge-score">' + esc(cat.score) + '</span> ' + oralMarkBadge(mark) + '</div>' +
+        '<p class="mock-review-q">' + esc(o.question) + '</p>' +
+        '<details class="mock-review-details"><summary>모범답안 보기</summary><div class="oral-answer">' + oralAnswerHtml(o.answer) + '</div></details>' +
+      '</li>';
+    }).join('');
+    return '<div data-testid="mock-oral-result">' +
+      '<h3 class="prac-h3">4문항 모의 구술 완료</h3>' +
+      '<p class="small muted" style="margin:4px 0 8px" data-testid="mock-oral-result-summary">자신 있음 ' + conf + '문항 · 다시 보기 ' + review + '문항 · 미표시 ' + (mock.ids.length - conf - review) + '문항</p>' +
+      '<ol class="mock-review-list">' + rows + '</ol>' +
+      '<div class="mock-oral-nav">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="start-mock" data-testid="mock-restart">다시 뽑기</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-action="mock-close" data-testid="mock-close-back">플래시카드로 돌아가기</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function startMockOral(ev) {
+    var items = (ev.oral && ev.oral.items) || [];
+    var rules = items.filter(function (o) { return o.category === 'rules'; });
+    var others = items.filter(function (o) { return o.category !== 'rules'; });
+    var picked = shuffle(rules).slice(0, 2).concat(shuffle(others).slice(0, 2));
+    var marks = oralMarkStore();
+    var mock = { ids: picked.map(function (o) { return o.id; }), index: 0, revealedMap: {}, marks: {}, done: false };
+    picked.forEach(function (o) { if (marks[o.id]) mock.marks[o.id] = marks[o.id]; });
+    state.practical.mock = mock;
+  }
+
+  function resetPracticalRecords() {
+    [LS.practicalChecks, LS.oralMarks].forEach(function (key) {
+      try { window.localStorage.removeItem(key); } catch (e) { /* 삭제 실패 시 무시 */ }
+    });
+    state.practical.pSet = null;
+    state.practical.oReveal = {};
+    state.practical.mock = null;
+    renderPracticalView();
+    toast('실기·구술 기록이 초기화되었습니다.');
+  }
+
+  function requestResetPractical() {
+    openModal({
+      title: '실기·구술 기록 초기화',
+      body: '이 기기에 저장된 아래 기록이 모두 삭제됩니다.<br>' +
+        '· 실기 체크포인트 체크<br>' +
+        '· 구술 자신 있음 / 다시 보기 표시<br>' +
+        '<span class="modal-note">필기 학습 기록(오답노트·북마크·응시 이력)은 그대로 유지됩니다. 삭제한 기록은 되돌릴 수 없습니다.</span>',
+      cancelLabel: '취소',
+      confirmLabel: '전체 초기화',
+      danger: true,
+      onConfirm: resetPracticalRecords
+    });
+  }
+
+  function onPracticalClick(e) {
+    var btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    var action = btn.getAttribute('data-action');
+    var p = state.practical;
+    var ev = practicalEvent();
+    if (action === 'pevent') {
+      var eid = btn.getAttribute('data-event');
+      var evs = (state.practicalData && state.practicalData.events) || [];
+      var target = null;
+      for (var i = 0; i < evs.length; i++) if (evs[i].id === eid) target = evs[i];
+      if (!target || target.status !== 'ready') return;
+      p.eventId = eid;
+      p.pSet = null;
+      p.oReveal = {};
+      p.mock = null;
+      renderPracticalView();
+    }
+    else if (action === 'psub') {
+      p.sub = btn.getAttribute('data-sub');
+      renderPracticalView();
+      window.scrollTo(0, 0);
+    }
+    else if (action === 'draw-set') {
+      if (!ev) return;
+      var sets = (ev.practical && ev.practical.sets) || [];
+      if (!sets.length) { toast('뽑을 모의 세트가 없습니다.'); return; }
+      var pool = sets.filter(function (s) { return !p.pSet || s.id !== p.pSet.id; });
+      var pick = pool[Math.floor(Math.random() * pool.length)] || sets[0];
+      p.pSet = { id: pick.id, label: pick.label, gender: pick.gender, items: pick.items.slice() };
+      renderPracticalView();
+      toast(pick.label + ' 모의 세트를 뽑았습니다.');
+    }
+    else if (action === 'clear-set') {
+      p.pSet = null;
+      renderPracticalView();
+    }
+    else if (action === 'pgroup') {
+      p.pGroup = btn.getAttribute('data-group');
+      renderPracticalView();
+    }
+    else if (action === 'ocat') {
+      p.oCat = btn.getAttribute('data-cat');
+      renderPracticalView();
+    }
+    else if (action === 'oreveal') {
+      var oid = btn.getAttribute('data-id');
+      if (p.oReveal[oid]) delete p.oReveal[oid]; else p.oReveal[oid] = true;
+      renderPracticalView();
+    }
+    else if (action === 'otoggle-all') {
+      var items = (ev.oral && ev.oral.items) || [];
+      var shown = p.oCat === 'all' ? items : items.filter(function (o) { return o.category === p.oCat; });
+      var allOn = shown.length > 0 && shown.every(function (o) { return !!p.oReveal[o.id]; });
+      shown.forEach(function (o) { if (allOn) delete p.oReveal[o.id]; else p.oReveal[o.id] = true; });
+      renderPracticalView();
+    }
+    else if (action === 'omark') {
+      var mid = btn.getAttribute('data-id');
+      var mm = btn.getAttribute('data-mark');
+      var marks = oralMarkStore();
+      if (marks[mid] === mm) delete marks[mid]; else marks[mid] = mm;
+      setJSON(LS.oralMarks, marks);
+      renderPracticalView();
+    }
+    else if (action === 'start-mock') {
+      if (!ev) return;
+      startMockOral(ev);
+      renderPracticalView();
+    }
+    else if (action === 'mock-reveal') {
+      if (!p.mock) return;
+      p.mock.revealedMap[p.mock.ids[p.mock.index]] = true;
+      renderPracticalView();
+    }
+    else if (action === 'mock-mark') {
+      if (!p.mock) return;
+      var cid = p.mock.ids[p.mock.index];
+      var dm = btn.getAttribute('data-mark');
+      var ostore = oralMarkStore();
+      // 모의 구술에서는 누른 표시를 그대로 적용(같은 버튼을 다시 눌러도 해제하지 않음)
+      p.mock.marks[cid] = dm;
+      ostore[cid] = dm;
+      setJSON(LS.oralMarks, ostore);
+      renderPracticalView();
+    }
+    else if (action === 'mock-prev') {
+      if (p.mock && p.mock.index > 0) { p.mock.index -= 1; renderPracticalView(); }
+    }
+    else if (action === 'mock-next') {
+      if (!p.mock) return;
+      if (p.mock.index < p.mock.ids.length - 1) p.mock.index += 1;
+      else p.mock.done = true;
+      renderPracticalView();
+    }
+    else if (action === 'mock-close') {
+      p.mock = null;
+      renderPracticalView();
+    }
+    else if (action === 'reset-practical') {
+      requestResetPractical();
+    }
+  }
+
+  function onPracticalChange(e) {
+    var target = e.target;
+    if (!target || !target.matches || !target.matches('input[data-action="pcheck"]')) return;
+    var ev = practicalEvent();
+    var itemId = target.getAttribute('data-item');
+    var idx = parseInt(target.getAttribute('data-idx'), 10);
+    var item = practicalById(ev, itemId);
+    if (!item || isNaN(idx)) return;
+    var store = practicalCheckStore();
+    var arr = (store[itemId] && store[itemId].slice) ? store[itemId].slice() : [];
+    while (arr.length < item.checkpoints.length) arr.push(false);
+    arr[idx] = !!target.checked;
+    store[itemId] = arr;
+    setJSON(LS.practicalChecks, store);
+    renderPracticalView();
+  }
+
+  /* =========================================================
      이벤트 처리
      ========================================================= */
   function onExamClick(e) {
@@ -1402,6 +1925,8 @@
     });
     els.viewExam.addEventListener('click', onExamClick);
     els.viewPractice.addEventListener('click', onPracticeClick);
+    els.viewPractical.addEventListener('click', onPracticalClick);
+    els.viewPractical.addEventListener('change', onPracticalChange);
     els.viewNotes.addEventListener('click', onNotesClick);
     els.viewGuide.addEventListener('click', onGuideClick);
     els.viewGuide.addEventListener('change', onGuideChange);
@@ -1414,6 +1939,7 @@
   function init() {
     els.viewExam = document.getElementById('view-exam');
     els.viewPractice = document.getElementById('view-practice');
+    els.viewPractical = document.getElementById('view-practical');
     els.viewNotes = document.getElementById('view-notes');
     els.viewGuide = document.getElementById('view-guide');
     els.modalRoot = document.getElementById('modal-root');
@@ -1421,17 +1947,25 @@
 
     bindTabs();
 
+    var practicalPromise = fetch('data/practical_oral.json', { cache: 'no-cache' })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .catch(function () { return null; });
+
     fetch('data/questions.json', { cache: 'no-cache' })
       .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
       .then(function (data) {
         if (!Array.isArray(data)) throw new Error('문제 데이터 형식 오류');
         loadQuestions(data);
-        renderView('exam');
-        if ('serviceWorker' in navigator) {
-          window.addEventListener('load', function () {
-            navigator.serviceWorker.register('./sw.js').catch(function () { /* 오프라인 캐시는 선택 사항 */ });
-          });
-        }
+        return practicalPromise.then(function (pd) {
+          state.practicalData = pd;
+          if (state.view === 'practical') renderPracticalView();
+          else renderView('exam');
+          if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+              navigator.serviceWorker.register('./sw.js').catch(function () { /* 오프라인 캐시는 선택 사항 */ });
+            });
+          }
+        });
       })
       .catch(function (err) {
         els.viewExam.innerHTML = '<div class="card"><div class="empty-state"><b>문제 데이터를 불러오지 못했습니다.</b>' + esc(String(err && err.message ? err.message : err)) + '<br>인터넷 연결을 확인한 뒤 새로고침해 주세요.</div></div>';

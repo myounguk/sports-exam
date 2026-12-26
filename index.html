@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f2544">
-  <meta name="description" content="스포츠지도사 2급 전문·생활(선택 7과목)과 장애인·유소년·노인 2급(필수 3과목) 필기 온라인 모의고사. 10과목 400문항 자체 제작 문제은행, 실전 모의고사·과목별 연습·오답노트·실기·구술 가이드.">
+  <meta name="description" content="스포츠지도사 2급 전문·생활(선택 7과목)과 장애인·유소년·노인 2급(필수 3과목) 필기 온라인 모의고사. 10과목 400문항 자체 제작 문제은행, 실전 모의고사·과목별 연습·실기·구술(보디빌딩)·오답노트·시험 가이드.">
   <title>스포츠지도사 필기 온라인 모의고사</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -18,12 +18,13 @@
         <span class="brand-mark" aria-hidden="true">S</span>
         <div class="brand-text">
           <h1>스포츠지도사 필기 온라인 모의고사</h1>
-          <p class="subtitle">2급 전문·생활 선택 7과목 + 장애인·유소년·노인 필수 3과목 · 자체 제작 400문항</p>
+          <p class="subtitle">2급 전문·생활 선택 7과목 + 장애인·유소년·노인 필수 3과목 · 자체 제작 400문항 · 실기·구술</p>
         </div>
       </div>
       <nav class="tabs" aria-label="주요 메뉴">
         <button type="button" class="tab is-active" data-view="exam" data-testid="tab-exam" aria-current="page">실전 모의고사</button>
         <button type="button" class="tab" data-view="practice" data-testid="tab-practice">과목별 연습</button>
+        <button type="button" class="tab" data-view="practical" data-testid="tab-practical">실기·구술</button>
         <button type="button" class="tab" data-view="notes" data-testid="tab-notes">오답노트·기록</button>
         <button type="button" class="tab" data-view="guide" data-testid="tab-guide">시험 가이드</button>
       </nav>
@@ -33,6 +34,7 @@
   <main id="app">
     <section id="view-exam" class="view is-active" aria-label="실전 모의고사"></section>
     <section id="view-practice" class="view" aria-label="과목별 연습"></section>
+    <section id="view-practical" class="view" aria-label="실기·구술"></section>
     <section id="view-notes" class="view" aria-label="오답노트와 기록"></section>
     <section id="view-guide" class="view" aria-label="시험 가이드"></section>
     <noscript>

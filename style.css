@@ -92,24 +92,26 @@ button { font-family: inherit; }
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   margin-top: 12px;
 }
 
 .tab {
   min-height: 44px;
+  min-width: 0;
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
   color: rgba(255, 255, 255, .74);
-  font-size: 12.5px;
+  font-size: clamp(10.2px, 3vw, 12.8px);
   font-weight: 700;
-  padding: 6px 2px 9px;
+  padding: 6px 0 9px;
   cursor: pointer;
   border-radius: 9px 9px 0 0;
   white-space: nowrap;
-  letter-spacing: -.02em;
+  letter-spacing: -.04em;
+  text-align: center;
 }
 
 .tab.is-active {
@@ -1061,11 +1063,98 @@ main {
 
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* ---------- 실기·구술 ---------- */
+.prac-label { font-size: 12.5px; font-weight: 800; color: var(--muted); margin-bottom: 2px; }
+.chip .badge-level { background: #e8f0fb; color: #174a8c; font-size: 11px; padding: 2px 6px; }
+.chip[aria-pressed="true"] .badge-level { background: rgba(255, 255, 255, .18); color: #fff; }
+.chip.chip-soon { opacity: .74; cursor: not-allowed; background: #f4f6f9; }
+.badge-soon { background: #f1eef7; color: #5b4a86; }
+.sub-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-top: 12px; }
+.sub-seg button { min-height: 46px; white-space: normal; line-height: 1.28; font-size: 12.5px; padding: 6px 4px; letter-spacing: -.02em; word-break: keep-all; }
+.sub-seg button[aria-pressed="true"] { background: var(--navy-2); color: #fff; box-shadow: 0 1px 2px rgba(15, 37, 68, .16); }
+
+.prac-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.prac-h2 { margin: 0; font-size: 16.5px; font-weight: 800; color: var(--navy); letter-spacing: -.01em; line-height: 1.35; }
+.prac-h3 { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--navy); letter-spacing: -.01em; }
+.prac-summary-sub { margin: 4px 0 0; line-height: 1.5; word-break: keep-all; }
+.prac-total { flex: none; text-align: right; }
+.prac-total b { display: block; font-size: 16px; font-weight: 800; color: var(--emerald-dark); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prac-total b span { display: inline; font-size: inherit; color: inherit; font-weight: inherit; margin: 0; }
+.prac-total > span { display: block; font-size: 11.5px; color: var(--muted); font-weight: 700; margin-top: 1px; }
+
+.mock-set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mock-set-head .btn { flex: none; }
+.mock-set-head p, .mock-oral-card p { word-break: keep-all; }
+.mock-result { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+.mock-set-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; font-size: 13px; color: var(--muted); font-weight: 700; }
+.mock-set-title b { font-size: 16px; color: #fff; background: var(--navy-2); border-radius: 8px; padding: 3px 9px; }
+.mock-set-title .prac-done { margin-left: auto; }
+.mock-clear { margin-top: 10px; width: 100%; }
+
+.prac-list { display: flex; flex-direction: column; gap: 12px; }
+.prac-item { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); }
+.prac-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
+.qcode { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 28px; padding: 0 7px; border-radius: 8px; background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.prac-name { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; line-height: 1.35; }
+.prac-en { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-top: 1px; }
+.badge-group { margin-left: auto; }
+.badge-group-upper { background: #e8f0fb; color: #174a8c; }
+.badge-group-lower { background: #e6f6f0; color: #0b6b52; }
+.badge-group-pose { background: #f3ecfb; color: #5b3b8c; }
+.prac-done { font-size: 12px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prac-done.is-full { color: var(--emerald-dark); }
+.prac-note { margin-bottom: 10px; font-size: 12.5px; }
+.prac-checks { gap: 6px; }
+.prac-checks .check-item { min-height: 44px; padding: 9px 11px; font-size: 14px; }
+
+.oral-summary-actions { margin-top: 10px; display: flex; gap: 8px; }
+.oral-list { display: flex; flex-direction: column; gap: 12px; }
+.oral-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); }
+.oral-card.is-confident { border-color: #9fd6c2; }
+.oral-card.is-review { border-color: #ecc892; }
+.oral-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.obadge { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.obadge-rules { background: #e8f0fb; color: #174a8c; }
+.obadge-firstaid { background: #fdeaea; color: #a3202a; }
+.obadge-training { background: #e6f6f0; color: #0b6b52; }
+.obadge-pedagogy { background: #f3ecfb; color: #5b3b8c; }
+.badge-score { background: #eef2f7; color: #33475e; }
+.oral-q { margin: 0 0 8px; font-size: 15.5px; font-weight: 800; color: var(--ink); line-height: 1.45; word-break: keep-all; letter-spacing: -.01em; }
+.kw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 10px; }
+.kw-label { font-size: 11.5px; font-weight: 800; color: var(--muted); margin-right: 2px; }
+.kw-chip { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 7px; background: #f1f6fc; border: 1px solid #d7e5f5; color: #1e4a7d; font-size: 12px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+.oral-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.oral-actions .btn { flex: 1 1 auto; min-height: 42px; }
+.oral-actions .btn[data-action="oreveal"] { flex: 1 1 100%; }
+.oral-answer { margin-top: 10px; padding: 12px; border-radius: 10px; background: #f6f9fc; border: 1px solid #dbe6f2; font-size: 14px; line-height: 1.68; color: #22364c; word-break: keep-all; }
+.omark-btn { background: #fff; border: 1.5px solid var(--line-strong); color: #3a4b5f; min-height: 38px; padding: 0 10px; font-size: 13px; }
+.omark-conf-btn[aria-pressed="true"] { background: var(--emerald); border-color: var(--emerald); color: #fff; }
+.omark-review-btn[aria-pressed="true"] { background: #b86a00; border-color: #b86a00; color: #fff; }
+.omark { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.omark-conf { background: #e3f5ec; color: #0b6b52; }
+.omark-review { background: #fff1e2; color: #8a4a00; }
+
+.mock-oral-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.mock-oral-pos { margin-left: auto; font-size: 13px; font-weight: 800; color: var(--navy-2); font-variant-numeric: tabular-nums; }
+.mock-oral-nav { display: flex; gap: 8px; margin-top: 12px; }
+.mock-oral-nav .btn { flex: 1; }
+.mock-close-btn { margin-top: 8px; width: 100%; }
+.omark-row { display: flex; gap: 8px; margin-top: 10px; }
+.omark-row .btn { flex: 1; }
+.mock-review-list { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.mock-review-item { padding: 10px 0; border-bottom: 1px dashed #e3e9f0; }
+.mock-review-item:last-child { border-bottom: 0; }
+.mock-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.mock-review-q { margin: 6px 0; font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.5; word-break: keep-all; }
+.mock-review-details summary { font-size: 13px; font-weight: 800; color: var(--navy-2); cursor: pointer; padding: 4px 0; }
+.mock-review-details .oral-answer { margin-top: 6px; }
+.oral-card button:focus-visible, .mock-oral-card button:focus-visible, .mock-set-card button:focus-visible { outline: 3px solid #2f80ed; outline-offset: 2px; }
+
 /* ---------- 반응형 ---------- */
 @media (min-width: 720px) {
   .subject-grid { grid-template-columns: repeat(3, 1fr); }
   .tabs { gap: 4px; }
-  .tab { font-size: 14.5px; }
+  .tab { font-size: 14.5px; letter-spacing: -.02em; padding: 6px 2px 9px; }
   .brand h1 { font-size: 24px; }
   .subtitle { font-size: 13px; }
   .header-inner { padding: 0 20px; }
@@ -1086,7 +1175,7 @@ main {
 }
 
 @media (max-width: 359px) {
-  .tab { font-size: 11.5px; }
+  .tab { font-size: 10.2px; letter-spacing: -.05em; }
   .mode-cards { grid-template-columns: 1fr; }
   .subject-grid { grid-template-columns: 1fr; }
 }
