@@ -886,6 +886,21 @@ main {
 
 .empty-state b { display: block; color: #33475e; font-size: 15px; margin-bottom: 4px; }
 
+/* 학습 기록 초기화 */
+.reset-card {
+  border-color: #f0d6d8;
+}
+
+.reset-card .btn-danger {
+  background: #fdf2f2;
+  border-color: #e9b4b7;
+  font-weight: 800;
+}
+
+.reset-card .btn-danger:hover {
+  background: #fbe6e7;
+}
+
 /* ---------- 시험 가이드 ---------- */
 .guide-card h3 {
   display: flex;
@@ -1018,8 +1033,11 @@ main {
 
 .modal h3 { margin: 0 0 8px; font-size: 18px; color: var(--navy); }
 .modal p { margin: 0; font-size: 14.5px; line-height: 1.62; color: #33475e; word-break: keep-all; }
+.modal .modal-note { display: block; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .modal .modal-actions { display: flex; gap: 8px; margin-top: 18px; }
 .modal .modal-actions .btn { flex: 1; }
+.modal .btn-danger { background: var(--red); color: #fff; border-color: var(--red); }
+.modal .btn-danger:hover { background: var(--red-dark); border-color: var(--red-dark); }
 
 .toast {
   position: fixed;

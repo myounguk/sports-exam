@@ -159,7 +159,7 @@
         '<h3 id="modal-title">' + esc(opts.title) + '</h3>' +
         '<p>' + opts.body + '</p>' +
         '<div class="modal-actions">' +
-          '<button type="button" class="btn btn-ghost" data-modal="cancel">' + esc(opts.cancelLabel || '취소') + '</button>' +
+          '<button type="button" class="btn btn-ghost" data-modal="cancel" data-testid="modal-cancel">' + esc(opts.cancelLabel || '취소') + '</button>' +
           '<button type="button" class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" data-modal="ok" data-testid="modal-confirm">' + esc(opts.confirmLabel || '확인') + '</button>' +
         '</div>' +
       '</div>';
@@ -227,6 +227,33 @@
     list.unshift(entry);
     if (list.length > 30) list = list.slice(0, 30);
     setJSON(LS.history, list);
+  }
+
+  // 학습 기록(오답노트·북마크·과목별 정답률·응시 이력)만 삭제하고 체크리스트는 유지
+  function resetRecords() {
+    [LS.wrong, LS.bookmarks, LS.practice, LS.history].forEach(function (key) {
+      try { window.localStorage.removeItem(key); } catch (e) { /* 삭제 실패 시 무시 */ }
+    });
+    state.examResult = null;
+    state.notesSubject = 'all';
+    renderNotesView();
+    toast('학습 기록이 초기화되었습니다.');
+  }
+
+  function requestResetRecords() {
+    openModal({
+      title: '학습 기록 초기화',
+      body: '이 기기에 저장된 아래 기록이 모두 삭제됩니다.<br>' +
+        '· 오답노트<br>' +
+        '· 북마크<br>' +
+        '· 과목별 최근 정답률<br>' +
+        '· 모의고사 응시 이력<br>' +
+        '<span class="modal-note">시험 가이드의 응시 체크리스트는 그대로 유지됩니다. 삭제한 기록은 되돌릴 수 없습니다.</span>',
+      cancelLabel: '취소',
+      confirmLabel: '전체 초기화',
+      danger: true,
+      onConfirm: resetRecords
+    });
   }
 
   function wrongCountFor(subjectId) {
@@ -1123,6 +1150,11 @@
       '<section class="card" style="margin-top:18px">' +
         '<h2 class="section-title" style="margin-top:0">최근 모의고사 응시 이력 <span class="count">' + history.length + '건</span></h2>' +
         '<div data-testid="history-list">' + historyHtml + '</div>' +
+      '</section>' +
+      '<section class="card reset-card" style="margin-top:18px" data-testid="reset-section">' +
+        '<h2 class="section-title" style="margin-top:0">학습 기록 초기화</h2>' +
+        '<p class="small muted" style="margin:0 0 12px; line-height:1.55; word-break:keep-all">오답노트, 북마크, 과목별 최근 정답률, 모의고사 응시 이력이 이 기기에서 삭제됩니다. 시험 가이드 체크리스트는 그대로 유지됩니다.</p>' +
+        '<button type="button" class="btn btn-danger btn-block" data-action="reset-records" data-testid="reset-records">기록 초기화</button>' +
       '</section>';
   }
 
@@ -1341,6 +1373,9 @@
       var on = toggleBookmark(qid);
       toast(on ? '헷갈림 북마크에 저장했습니다.' : '북마크를 해제했습니다.');
       renderNotesView();
+    }
+    else if (action === 'reset-records') {
+      requestResetRecords();
     }
   }
 
