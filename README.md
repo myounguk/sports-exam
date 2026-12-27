@@ -5,7 +5,8 @@
 
 - 배포 주소: <https://myounguk.github.io/sports-exam/>
 - 저장소: <https://github.com/myounguk/sports-exam>
-- 외부 유료 API·백엔드 없음. 오답노트·북마크·응시 기록·체크리스트는 브라우저 `localStorage`에만 저장됩니다.
+- 외부 유료 API·백엔드 없음(필기 기능은 정적). 오답노트·북마크·응시 기록·체크리스트는 브라우저 `localStorage`에만 저장됩니다.
+- **v1.5.0**: 실기·구술 원문은 공개 저장소에서 완전히 제거하고, 비공개 Google Sheets + Apps Script(`no-store`)에서 실시간으로만 불러옵니다.
 
 ## 과목 구성
 
@@ -45,10 +46,15 @@
    - 실기·구술 6단계 진행 흐름
    - 응시 체크리스트(`localStorage` 저장)
    - 국민체육진흥공단(KSPO) 공식 기출·최종정답 확인 링크 안내
-5. **실기·구술** (종목 선택 확장 구조)
-   - 종목 선택 칩: **보디빌딩**(2급, 활성) · **파크골프**(자료 준비 중 — JSON만 채우면 바로 열림)
-   - **실기 체크리스트 & 모의 세트**: 상체(14) / 하체·복부(4) / 규정포즈(7) = 25동작·체크포인트 106개, 체크 진행률 `localStorage` 저장, `M-3 ~ M-11`(남자) 5동작 세트 랜덤 뽑기
-   - **구술 플래시카드 & 모의 구술**: 30문항(규정 3 · 응급처치 3 · 운동·트레이닝 20 · 생활체육 4), 카테고리 필터, 모범답안 보기/숨기기, 핵심 키워드 칩, 자신 있음/다시 보기 표시(`localStorage`), 실제 배점(규정 2문항 40점 + 지도방법 2문항 40점)대로 자동 추첨하는 랜덤 4문항 모의 구술
+5. **실기·구술** (비공개 서버 연동 · v1.5.0)
+   - 공개 저장소에 원문이 없습니다. 비공개 Google Sheets(`스포츠지도사_실기구술_관리`) + Apps Script가 내려주는 자료만 메모리에 표시합니다.
+   - **실기 체크리스트 & 모의 세트**: 종목·동작·체크포인트·`M-3 ~ M-11`(남자) 5동작 모의 세트를 시트의 `실기` 탭에서 실시간 조회
+   - **구술 플래시카드 & 모의 구술**: 시트의 `구술` 탭 30문항(규정 · 응급처치 · 운동·트레이닝 · 생활체육), 카테고리 필터, 모범답안 보기/숨기기, 핵심 키워드 칩, 자신 있음/다시 보기 표시, 랜덤 4문항 모의 구술
+   - 실기·구술 탭을 열 때마다 `fetch(API_URL, { cache: 'no-store' })`로 실시간 재조회. 관리자가 `enabled=FALSE`로 바꾸면 즉시 비워지고 “현재 공개 중인 실기·구술 자료가 없습니다.”를 표시
+   - 학생 PIN(`studentPin`)을 설정하면 PIN 입력 후 열람. PIN은 메모리에만 두고 저장하지 않음
+   - 실기·구술 원문은 `localStorage`·`sessionStorage`·서비스워커 캐시(`sw.js` Network Only)에 저장하지 않으며, 탭을 닫거나 백그라운드로 가면 메모리에서 즉시 비움
+   - 실기·구술 영역만 복사 방지 보조(`user-select: none`, `contextmenu` 억제). 필기·오답노트·가이드 탭은 그대로
+   - 하단 `🔐 관리자` → 관리자 PIN 입력 → `전체 공개 ON/OFF` 토글 · `상태 새로고침` · Google Sheets 바로가기(URL 표시)
    - 실기·구술 기록만 따로 초기화(필기 학습 기록은 유지)
 
 ## 파일 구조
@@ -56,13 +62,13 @@
 ```
 index.html          화면 뼈대
 style.css           스타일(모바일 우선, PC 반응형)
-app.js              앱 로직(모의고사·연습·실기·구술·오답노트·가이드)
-data/questions.json 400문항 문제은행
-data/practical_oral.json  실기 체크리스트(보디빌딩 2급 25동작·모의 세트 9개)와 구술 30문항
+config.js           공개 설정(apiUrl = Apps Script 웹 앱 URL, sheetUrl = 비공개 시트 주소) — PIN 없음
+app.js              앱 로직(모의고사·연습·실기·구술 서버 연동·오답노트·가이드)
+data/questions.json 400문항 문제은행 (실기·구술 원문은 저장소에 없음)
 manifest.json       PWA 매니페스트
-sw.js               오프라인 캐시(network-first, v1.4.0)
+sw.js               오프라인 캐시(network-first, v1.5.0 / 비공개 API는 Network Only)
 icons/              앱 아이콘
-tools/validate_bank.py  문항 은행·실기·구술 데이터·금지 문자열 검증 스크립트
+tools/validate_bank.py  문항 은행·공개 저장소 실기·구술 원문 0건·금지 문자열 검증 스크립트
 ```
 
 ## 문제 데이터 스키마
@@ -85,29 +91,30 @@ tools/validate_bank.py  문항 은행·실기·구술 데이터·금지 문자�
 
 ```bash
 python3 -m http.server 8811        # 저장소 루트에서 실행 후 http://localhost:8811/
-python3 tools/validate_bank.py     # 10과목 × 40문항 + 실기·구술 데이터(동작 25·세트 9·구술 30), 금지 문자열 검증
+python3 tools/validate_bank.py     # 10과목 × 40문항 + 공개 트리 실기·구술 원문 0건 + 금지 문자열 검증
 ```
 
-## 실기·구술 데이터 스키마 (`data/practical_oral.json`)
+## 실기·구술 비공개 서버 구조 (v1.5.0)
 
-```json
-{
-  "events": [
-    {
-      "id": "bodybuilding", "name": "보디빌딩", "level": "2급", "status": "ready",
-      "practical": {
-        "groups": [{"id": "upper", "name": "상체"}],
-        "items": [{"id": "bb-p-q02", "code": "Q2", "name": "덤벨 프레스", "en": "dumbbell press", "group": "upper", "checkpoints": ["..."], "correction": "..."}],
-        "sets": [{"id": "M-7", "label": "M-7 (남자)", "gender": "남자", "items": ["bb-p-q02", "bb-p-q12", "bb-p-q17", "bb-p-q20", "bb-p-q27"]}]
-      },
-      "oral": {
-        "categories": [{"id": "rules", "name": "규정", "score": "규정 40점"}],
-        "items": [{"id": "bb-o-01", "no": 1, "category": "rules", "sourceNo": "규정 Q1", "question": "...", "keywords": ["..."], "answer": "..."}]
-      }
-    }
-  ]
-}
-```
+실기·구술 원문은 공개 저장소에 두지 않습니다. 비공개 Google Sheets `스포츠지도사_실기구술_관리`(소유자 `divingtv.holic@gmail.com`만 접근)의 3개 탭을 Apps Script가 JSON으로 내려줍니다.
 
-새 종목(예: 파크골프)은 `events`에 `status: "ready"` 항목을 추가하고 같은 스키마로 채우면 탭이 열립니다.
-보디빌딩 실기·구술 자료는 사용자 전달 원문(2026-12-27)을 바탕으로 오기·오타를 교정한 학습용 정리본입니다.
+- `설정` 탭: `enabled`(TRUE/FALSE) · `notice` · `studentPin` · `adminPin`(비움; 실제 PIN은 스크립트 속성 `ADMIN_PIN`) · `sheetUrl`
+- `실기` 탭: `id`, `sport`, `set`(예: `M-6,M-11`), `qno`, `title`, `category`, `cuePoints`(줄바꿈 구분), `active`
+- `구술` 탭: `id`, `sport`, `category`, `question`, `answer`, `keywords`(줄바꿈 구분), `active`
+
+### 배포 순서
+1. 비공개 시트 → 확장 프로그램 → Apps Script에 `downloads/sports-exam-sheets-Code.txt` 전체 붙여넣기
+2. 프로젝트 설정 → 스크립트 속성 → `ADMIN_PIN` 등록 (코드·시트·저장소에 적지 않음)
+3. 배포 → 새 배포 → 웹 앱 / 실행 계정: 나 / 액세스: 모든 사용자(Anyone)
+4. 웹 앱 URL(`https://script.google.com/macros/s/.../exec`)을 `config.js`의 `apiUrl`에 입력 → 커밋·푸시
+5. `<웹 앱 URL>?action=status`로 `{"ok":true,"enabled":true,"version":"1.5.0"}` 확인
+
+### API
+- `GET ?action=status` → `{ ok, enabled, version, ts }`
+- `GET ?action=content[&pin=학생PIN]` → `enabled=FALSE`이면 `{ ok:true, enabled:false, practical:[], oral:[] }` / PIN 불일치면 `{ ok:true, enabled:true, pinRequired:true, practical:[], oral:[] }`
+- `POST` (본문 `text/plain` JSON, `adminPin` 검증):
+  - `{ action:'setEnabled', adminPin, enabled }`
+  - `{ action:'setItemActive', adminPin, tab:'실기'|'구술', id, active }`
+  - `{ action:'deleteAll', adminPin }` (실기·구술 데이터 행 전체 비움 — 되돌릴 수 없음)
+
+보디빌딩 실기·구술 자료의 원본 백업은 저장소 밖 `downloads/sports-exam-private-seed.json`과 비공개 시트에 보관합니다.

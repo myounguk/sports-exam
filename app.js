@@ -60,7 +60,6 @@
     practice: null,
     notesTab: 'wrong',
     notesSubject: 'all',
-    practicalData: null,
     practical: {
       eventId: 'bodybuilding',
       sub: 'practical',
@@ -68,9 +67,24 @@
       pSet: null,
       oCat: 'all',
       oReveal: {},
-      mock: null
+      mock: null,
+      adminOpen: false
     }
   };
+
+  /* ---------- 실기·구술 비공개 서버 상태 (모두 메모리 전용 · 저장소에 남기지 않음) ---------- */
+  let livePractical = [];   // 서버가 내려준 실기 행 — 오직 메모리에만 보관
+  let liveOral = [];        // 서버가 내려준 구술 행 — 오직 메모리에만 보관
+  let liveStatus = 'idle';  // idle | loading | ready | off | pin | error | unconfigured
+  let liveNotice = '';
+  let liveError = '';
+  let livePin = '';         // 학생 PIN (메모리 전용, 저장 금지)
+  let livePinError = false;
+  let liveFetchSeq = 0;
+  let adminPinMemory = '';  // 관리자 PIN (메모리 전용, 저장 금지)
+  let adminEnabled = null;  // 서버 status 결과 (null = 미확인)
+  let adminMsg = '';
+  let adminBusy = false;
 
   var els = {};
   var toastTimer = null;
@@ -320,7 +334,21 @@
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (sec) {
       sec.classList.toggle('is-active', sec.id === 'view-' + view);
     });
-    renderView(view);
+    if (view === 'practical') {
+      // 실기·구술 탭을 열 때마다 비공개 서버에서 실시간 재조회
+      refreshLiveContent();
+    } else {
+      // 다른 탭으로 넘어가면 메모리와 화면에 있던 원문을 즉시 비움
+      clearLiveContent();
+      if (els.viewPractical) els.viewPractical.innerHTML = '';
+      livePin = '';
+      liveStatus = 'idle';
+      state.practical.adminOpen = false;
+      adminPinMemory = '';
+      adminEnabled = null;
+      adminMsg = '';
+      renderView(view);
+    }
     window.scrollTo(0, 0);
   }
 
@@ -1298,14 +1326,197 @@
     return n;
   }
 
-  function practicalEvent(eventId) {
-    var data = state.practicalData;
-    if (!data || !Array.isArray(data.events) || !data.events.length) return null;
-    var id = eventId || state.practical.eventId;
-    for (var i = 0; i < data.events.length; i++) {
-      if (data.events[i].id === id) return data.events[i];
+  /* ---------- 비공개 서버 연결 · 메모리 상태 ---------- */
+  function getApiUrl() {
+    var cfg = window.SPORTS_EXAM_CONFIG || {};
+    return String(cfg.apiUrl || '').trim();
+  }
+
+  function getSheetUrl() {
+    var cfg = window.SPORTS_EXAM_CONFIG || {};
+    return String(cfg.sheetUrl || '').trim();
+  }
+
+  // 메모리에 있는 실기·구술 원문을 즉시 비운다 (저장소에는 아무것도 남기지 않음)
+  function clearLiveContent() {
+    livePractical = [];
+    liveOral = [];
+  }
+
+  // 실기·구술 탭을 열 때마다 비공개 서버(Apps Script)에서 실시간 재조회 — 캐시 금지
+  function refreshLiveContent(opts) {
+    opts = opts || {};
+    var api = getApiUrl();
+    var seq = ++liveFetchSeq;
+    clearLiveContent();
+    liveError = '';
+    liveNotice = '';
+    if (!opts.keepPinError) livePinError = false;
+    if (!api) {
+      liveStatus = 'unconfigured';
+      if (state.view === 'practical') renderPracticalView();
+      return;
     }
-    return data.events[0];
+    liveStatus = 'loading';
+    if (state.view === 'practical') renderPracticalView();
+    var url = api + (api.indexOf('?') >= 0 ? '&' : '?') + 'action=content';
+    if (livePin) url += '&pin=' + encodeURIComponent(livePin);
+    fetch(url, { method: 'GET', cache: 'no-store', redirect: 'follow', credentials: 'omit' })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function (data) {
+        if (seq !== liveFetchSeq) return;
+        if (!data || data.ok !== true) throw new Error((data && (data.message || data.error)) || '응답 형식 오류');
+        liveNotice = String(data.notice || '');
+        if (!data.enabled) {
+          clearLiveContent();
+          liveStatus = 'off';
+          livePin = '';
+          livePinError = false;
+        } else if (data.pinRequired) {
+          clearLiveContent();
+          liveStatus = 'pin';
+          if (opts.keepPinError) { livePinError = true; livePin = ''; }
+        } else {
+          livePractical = Array.isArray(data.practical) ? data.practical : [];
+          liveOral = Array.isArray(data.oral) ? data.oral : [];
+          liveStatus = 'ready';
+          livePinError = false;
+        }
+        if (state.view === 'practical') renderPracticalView();
+      })
+      .catch(function (err) {
+        if (seq !== liveFetchSeq) return;
+        clearLiveContent();
+        liveStatus = 'error';
+        liveError = String(err && err.message ? err.message : err);
+        if (state.view === 'practical') renderPracticalView();
+      });
+  }
+
+  /* ---------- 서버 행 → 화면 모델 (메모리 전용) ---------- */
+  var SPORT_META = {
+    '보디빌딩': { id: 'bodybuilding', name: '보디빌딩', level: '2급' },
+    'bodybuilding': { id: 'bodybuilding', name: '보디빌딩', level: '2급' }
+  };
+  var PRAC_GROUP_META = {
+    '상체': { id: 'upper', name: '상체' }, 'upper': { id: 'upper', name: '상체' },
+    '하체·복부': { id: 'lower', name: '하체·복부' }, 'lower': { id: 'lower', name: '하체·복부' },
+    '규정포즈': { id: 'pose', name: '규정포즈' }, 'pose': { id: 'pose', name: '규정포즈' }
+  };
+  var ORAL_CAT_META = {
+    '규정': { id: 'rules', name: '규정', score: '규정 40점' }, 'rules': { id: 'rules', name: '규정', score: '규정 40점' },
+    '응급처치': { id: 'firstaid', name: '응급처치', score: '지도방법 40점' }, 'firstaid': { id: 'firstaid', name: '응급처치', score: '지도방법 40점' },
+    '운동·트레이닝': { id: 'training', name: '운동·트레이닝', score: '지도방법 40점' }, '운동': { id: 'training', name: '운동·트레이닝', score: '지도방법 40점' }, 'training': { id: 'training', name: '운동·트레이닝', score: '지도방법 40점' },
+    '생활체육': { id: 'pedagogy', name: '생활체육', score: '지도방법 40점' }, 'pedagogy': { id: 'pedagogy', name: '생활체육', score: '지도방법 40점' }
+  };
+  var ORAL_CAT_ORDER = ['rules', 'firstaid', 'training', 'pedagogy'];
+
+  function hashStr(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  function slugId(text, prefix) {
+    var s = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return s || (prefix + '-' + hashStr(String(text || '')));
+  }
+
+  function splitTitle(title) {
+    var m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(String(title || ''));
+    if (m && m[1].trim() && m[2].trim()) return { name: m[1].trim(), en: m[2].trim() };
+    return { name: String(title || '').trim(), en: '' };
+  }
+
+  function setSortKey(id) {
+    var m = /(\d+)\s*$/.exec(String(id));
+    return m ? parseInt(m[1], 10) : 9999;
+  }
+
+  // livePractical / liveOral(메모리)을 기존 화면 모델로 변환한다. 결과도 저장하지 않는다.
+  function liveEvents() {
+    var events = [];
+    var bySport = {};
+    function ensureEvent(sport) {
+      var key = String(sport || '').trim() || '기타';
+      if (bySport[key]) return bySport[key];
+      var meta = SPORT_META[key] || { id: slugId(key, 'sport'), name: key, level: '' };
+      var ev = {
+        id: meta.id, name: meta.name, level: meta.level || '', status: 'ready', summary: '',
+        practical: { groups: [], items: [], sets: [] },
+        oral: { categories: [], items: [] },
+        _setMap: {}
+      };
+      bySport[key] = ev;
+      events.push(ev);
+      return ev;
+    }
+    livePractical.forEach(function (row) {
+      if (!row || !row.id) return;
+      var ev = ensureEvent(row.sport);
+      var gmeta = PRAC_GROUP_META[row.category] || { id: slugId(row.category, 'group'), name: String(row.category || '기타').trim() || '기타' };
+      var hasGroup = ev.practical.groups.some(function (g) { return g.id === gmeta.id; });
+      if (!hasGroup) ev.practical.groups.push({ id: gmeta.id, name: gmeta.name });
+      var t = splitTitle(row.title);
+      var checkpoints = Array.isArray(row.cuePoints) ? row.cuePoints.slice() : [];
+      ev.practical.items.push({
+        id: String(row.id),
+        code: String(row.qno || '').trim() || String(row.id),
+        name: t.name,
+        en: t.en,
+        group: gmeta.id,
+        checkpoints: checkpoints,
+        correction: null
+      });
+      var setIds = String(row.set || '').split(/[,\s|]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+      setIds.forEach(function (sid) {
+        if (!ev._setMap[sid]) ev._setMap[sid] = [];
+        ev._setMap[sid].push(String(row.id));
+      });
+    });
+    events.forEach(function (ev) {
+      Object.keys(ev._setMap).sort(function (a, b) {
+        return setSortKey(a) - setSortKey(b) || (a < b ? -1 : a > b ? 1 : 0);
+      }).forEach(function (sid) {
+        var gender = /^M/i.test(sid) ? '남자' : (/^F/i.test(sid) ? '여자' : '');
+        ev.practical.sets.push({ id: sid, label: sid + (gender ? ' (' + gender + ')' : ''), gender: gender, items: ev._setMap[sid].slice() });
+      });
+      delete ev._setMap;
+    });
+    liveOral.forEach(function (row) {
+      if (!row || !row.id) return;
+      var ev = ensureEvent(row.sport);
+      var cmeta = ORAL_CAT_META[row.category] || { id: slugId(row.category, 'cat'), name: String(row.category || '기타').trim() || '기타', score: '' };
+      var hasCat = ev.oral.categories.some(function (c) { return c.id === cmeta.id; });
+      if (!hasCat) ev.oral.categories.push({ id: cmeta.id, name: cmeta.name, score: cmeta.score });
+      ev.oral.items.push({
+        id: String(row.id),
+        no: ev.oral.items.length + 1,
+        category: cmeta.id,
+        question: String(row.question || ''),
+        answer: String(row.answer || ''),
+        keywords: Array.isArray(row.keywords) ? row.keywords.slice() : []
+      });
+    });
+    events.forEach(function (ev) {
+      ev.oral.categories.sort(function (a, b) {
+        var ia = ORAL_CAT_ORDER.indexOf(a.id); var ib = ORAL_CAT_ORDER.indexOf(b.id);
+        if (ia < 0) ia = 99;
+        if (ib < 0) ib = 99;
+        return ia - ib;
+      });
+    });
+    return events;
+  }
+
+  function practicalEvent(eventId, events) {
+    var list = events || liveEvents();
+    if (!list.length) return null;
+    var id = eventId || state.practical.eventId;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return list[0];
   }
 
   function practicalGroupName(ev, groupId) {
@@ -1357,19 +1568,172 @@
     '</div>';
   }
 
+  /* ---------- 관리자 ON/OFF (앱스 스크립트 POST) ---------- */
+  function adminFixedEnabled() {
+    if (adminEnabled !== null) return adminEnabled;
+    return liveStatus === 'ready' || liveStatus === 'pin';
+  }
+
+  function adminPost(payload) {
+    var api = getApiUrl();
+    return fetch(api, {
+      method: 'POST',
+      // Apps Script는 OPTIONS(preflight)를 지원하지 않으므로 JSON을 text/plain 본문으로 보낸다
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      redirect: 'follow',
+      credentials: 'omit'
+    }).then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); });
+  }
+
+  function loadAdminStatus() {
+    var api = getApiUrl();
+    if (!api) { renderPracticalView(); return; }
+    adminBusy = true;
+    adminMsg = '서버 상태를 확인하는 중…';
+    renderPracticalView();
+    var url = api + (api.indexOf('?') >= 0 ? '&' : '?') + 'action=status&_=' + Date.now();
+    fetch(url, { method: 'GET', cache: 'no-store', redirect: 'follow', credentials: 'omit' })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function (data) {
+        adminBusy = false;
+        if (data && data.ok) {
+          adminEnabled = !!data.enabled;
+          adminMsg = '서버 상태: ' + (adminEnabled ? '전체 공개 ON' : '전체 공개 OFF') + ' · 서버 v' + (data.version || '-');
+        } else {
+          adminMsg = '상태를 확인하지 못했습니다.';
+        }
+        if (state.view === 'practical') renderPracticalView();
+      })
+      .catch(function () {
+        adminBusy = false;
+        adminMsg = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        if (state.view === 'practical') renderPracticalView();
+      });
+  }
+
+  function adminToggleEnabled() {
+    var api = getApiUrl();
+    if (!api) return;
+    if (!adminPinMemory) { adminMsg = '관리자 PIN을 입력해 주세요.'; renderPracticalView(); return; }
+    if (adminBusy) return;
+    var desired = !adminFixedEnabled();
+    adminBusy = true;
+    adminMsg = desired ? '전체 공개 ON으로 바꾸는 중…' : '전체 공개 OFF로 바꾸는 중…';
+    renderPracticalView();
+    adminPost({ action: 'setEnabled', adminPin: adminPinMemory, enabled: desired })
+      .then(function (data) {
+        adminBusy = false;
+        if (data && data.ok) {
+          adminEnabled = !!data.enabled;
+          adminMsg = adminEnabled ? '전체 공개를 ON으로 바꿨습니다.' : '전체 공개를 OFF로 바꿨습니다. 학생 기기에는 다음 조회부터 바로 숨겨집니다.';
+          refreshLiveContent();
+        } else if (data && data.error === 'unauthorized') {
+          adminPinMemory = '';
+          adminMsg = '관리자 PIN이 올바르지 않습니다.';
+          if (state.view === 'practical') renderPracticalView();
+        } else if (data && data.error === 'admin_not_configured') {
+          adminMsg = '서버에 ADMIN_PIN이 아직 등록되지 않았습니다. Apps Script 프로젝트 속성을 확인해 주세요.';
+          if (state.view === 'practical') renderPracticalView();
+        } else {
+          adminMsg = '변경하지 못했습니다: ' + ((data && (data.message || data.error)) || '알 수 없는 오류');
+          if (state.view === 'practical') renderPracticalView();
+        }
+      })
+      .catch(function () {
+        adminBusy = false;
+        adminMsg = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        if (state.view === 'practical') renderPracticalView();
+      });
+  }
+
+  function renderAdminSection() {
+    var api = getApiUrl();
+    var sheetUrl = getSheetUrl();
+    var open = !!state.practical.adminOpen;
+    var html = '<section class="admin-zone" data-testid="admin-zone">' +
+      '<button type="button" class="btn btn-ghost btn-sm admin-toggle" data-action="admin-toggle" data-testid="admin-toggle" aria-expanded="' + (open ? 'true' : 'false') + '">🔐 관리자</button>';
+    if (open) {
+      html += '<div class="card admin-panel" data-testid="admin-panel">' +
+        '<h3 class="prac-h3">관리자 설정</h3>';
+      if (!api) {
+        html += '<p class="small muted admin-waiting" data-testid="admin-waiting" style="margin:8px 0 0; line-height:1.55">관리자 서버 연결 대기 중 — Apps Script 배포 후 <b>config.js</b>의 <b>apiUrl</b>에 웹 앱 주소를 넣으면 여기서 전체 공개 ON/OFF를 바꿀 수 있습니다.</p>';
+      } else {
+        var onOff = adminFixedEnabled();
+        html += '<p class="small admin-state" data-testid="admin-status" style="margin:8px 0 10px">현재 상태: <b>' + esc(onOff ? '전체 공개 ON' : '전체 공개 OFF') + '</b>' + (adminEnabled === null ? ' <span class="muted">(서버 확인 필요)</span>' : '') + '</p>' +
+          '<label class="admin-label" for="admin-pin-input">관리자 PIN</label>' +
+          '<input type="password" id="admin-pin-input" class="admin-input" data-testid="admin-pin-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="관리자 PIN" value="' + esc(adminPinMemory) + '">' +
+          '<div class="admin-actions">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-action="admin-toggle-enabled" data-testid="admin-toggle-enabled"' + (adminBusy ? ' disabled' : '') + '>' + (onOff ? '전체 공개 OFF' : '전체 공개 ON') + '</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-action="admin-status-refresh" data-testid="admin-status-refresh"' + (adminBusy ? ' disabled' : '') + '>새로고침</button>' +
+          '</div>' +
+          '<div class="small admin-msg" data-testid="admin-msg" aria-live="polite" style="margin-top:8px; min-height:18px">' + esc(adminMsg) + '</div>';
+      }
+      if (sheetUrl) {
+        html += '<div class="admin-sheet"><div class="small muted">Google Sheets · 비공개 관리 시트</div>' +
+          '<a class="url" href="' + esc(sheetUrl) + '" target="_blank" rel="noopener noreferrer" data-testid="admin-sheet-link">' + esc(sheetUrl) + '</a></div>';
+      }
+      html += '</div>';
+    }
+    html += '</section>';
+    return html;
+  }
+
   function renderPracticalView() {
     var host = els.viewPractical;
     if (!host) return;
-    if (!state.practicalData) {
-      host.innerHTML = '<div class="card" data-testid="practical-empty"><div class="empty-state"><b>실기·구술 자료를 불러오지 못했습니다.</b>인터넷 연결을 확인한 뒤 새로고침해 주세요.</div></div>';
+
+    if (liveStatus === 'loading' || liveStatus === 'idle') {
+      host.innerHTML = '<section class="card" data-testid="practical-loading"><div class="empty-state"><b>실기·구술 자료를 불러오는 중입니다.</b>비공개 서버에서 최신 공개 상태를 확인하고 있습니다.</div></section>' + renderAdminSection();
       return;
     }
-    var ev = practicalEvent();
+
+    if (liveStatus === 'unconfigured') {
+      host.innerHTML = '<section class="card" data-testid="practical-waiting"><div class="empty-state"><b>관리자 서버 연결 대기 중</b>실기·구술 자료는 비공개 서버에서 실시간으로 불러옵니다.<br>관리자가 서버를 연결하면 이 화면에서 바로 열람할 수 있습니다.</div></section>' + renderAdminSection();
+      return;
+    }
+
+    if (liveStatus === 'error') {
+      host.innerHTML = '<section class="card" data-testid="practical-error"><div class="empty-state"><b>실기·구술 자료를 불러오지 못했습니다.</b>인터넷 연결을 확인한 뒤 다시 시도해 주세요.' +
+        '<br><span class="small muted">' + esc(liveError) + '</span>' +
+        '<div style="margin-top:10px"><button type="button" class="btn btn-primary btn-sm" data-action="retry-live" data-testid="retry-live">다시 시도</button></div></div></section>' + renderAdminSection();
+      return;
+    }
+
+    if (liveStatus === 'pin') {
+      host.innerHTML = '<section class="card pin-card" data-testid="practical-pin">' +
+        '<h2 class="prac-h2">실기·구술 자료 열람</h2>' +
+        '<p class="small muted" style="margin:6px 0 10px; line-height:1.55">관리자가 설정한 열람 PIN을 입력하면 실기·구술 자료가 표시됩니다.</p>' +
+        '<div class="pin-row">' +
+          '<input type="password" class="pin-input" data-testid="student-pin-input" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="열람 PIN" aria-label="열람 PIN">' +
+          '<button type="button" class="btn btn-primary" data-action="submit-pin" data-testid="student-pin-submit">열람하기</button>' +
+        '</div>' +
+        (livePinError ? '<div class="notice amber" style="margin-top:10px" data-testid="student-pin-error"><b>PIN이 올바르지 않습니다.</b> 다시 입력해 주세요.</div>' : '') +
+      '</section>' + renderAdminSection();
+      return;
+    }
+
+    if (liveStatus === 'off') {
+      host.innerHTML = '<section class="card" data-testid="practical-off"><div class="empty-state"><b>현재 공개 중인 실기·구술 자료가 없습니다.</b>자료가 다시 공개되면 이 화면에서 바로 확인할 수 있습니다.</div></section>' + renderAdminSection();
+      return;
+    }
+
+    var events = liveEvents();
+    if (!events.length) {
+      host.innerHTML = '<section class="card" data-testid="practical-off"><div class="empty-state"><b>현재 공개 중인 실기·구술 자료가 없습니다.</b>자료가 다시 공개되면 이 화면에서 바로 확인할 수 있습니다.</div></section>' + renderAdminSection();
+      return;
+    }
+
+    var ev = practicalEvent(null, events);
     var p = state.practical;
     var html = '<p class="page-lead">종목별 <b>실기 체크포인트</b>와 <b>구술 모범답안</b>으로 실기·구술 시험을 연습합니다. 체크한 항목과 자신 있음·다시 보기 표시는 이 기기에 저장됩니다.</p>';
-    html += renderPracticalEventCard(ev);
+    html += '<div class="prac-protect" data-testid="practical-ready">';
+    if (liveNotice) html += '<div class="notice" data-testid="live-notice">' + esc(liveNotice) + '</div>';
+    html += renderPracticalEventCard(ev, events);
     if (!ev || ev.status !== 'ready') {
-      html += '<section class="card" data-testid="practical-coming-soon"><div class="empty-state"><b>' + esc(ev ? ev.name : '종목') + ' 실기·구술 자료 준비 중</b>' + esc((ev && ev.summary) || '자료가 준비되면 이 종목을 바로 열 수 있습니다.') + '</div></section>';
+      html += '<section class="card" data-testid="practical-coming-soon"><div class="empty-state"><b>' + esc(ev ? ev.name : '종목') + ' 실기·구술 자료 준비 중</b>자료가 준비되면 이 종목을 바로 열 수 있습니다.</div></section>';
+      html += '</div>' + renderAdminSection();
       host.innerHTML = html;
       return;
     }
@@ -1378,12 +1742,14 @@
       '<p class="small muted" style="margin:0 0 8px"><b>실기·구술 기록 초기화</b> — 체크포인트 체크와 구술 자신 있음·다시 보기 표시만 지웁니다. 필기 학습 기록은 그대로 유지됩니다.</p>' +
       '<button type="button" class="btn btn-danger btn-block" data-action="reset-practical" data-testid="reset-practical">실기·구술 기록 초기화</button>' +
     '</section>';
+    html += '</div>';
+    html += renderAdminSection();
     host.innerHTML = html;
   }
 
-  function renderPracticalEventCard(ev) {
-    var events = state.practicalData.events || [];
-    var chips = events.map(function (e) {
+  function renderPracticalEventCard(ev, events) {
+    var list = events || liveEvents();
+    var chips = list.map(function (e) {
       var ready = e.status === 'ready';
       var pressed = ev && e.id === ev.id;
       var badge = ready
@@ -1665,9 +2031,42 @@
     var action = btn.getAttribute('data-action');
     var p = state.practical;
     var ev = practicalEvent();
+    if (action === 'retry-live') {
+      refreshLiveContent();
+      return;
+    }
+    if (action === 'submit-pin') {
+      var pinInput = els.viewPractical.querySelector('[data-testid="student-pin-input"]');
+      var pinVal = pinInput ? pinInput.value.trim() : '';
+      if (!pinVal) { toast('열람 PIN을 입력해 주세요.'); return; }
+      livePin = pinVal;
+      refreshLiveContent({ keepPinError: true });
+      return;
+    }
+    if (action === 'admin-toggle') {
+      p.adminOpen = !p.adminOpen;
+      adminMsg = '';
+      adminBusy = false;
+      if (p.adminOpen) {
+        if (!getApiUrl()) renderPracticalView();
+        else loadAdminStatus();
+      } else {
+        adminPinMemory = '';
+        renderPracticalView();
+      }
+      return;
+    }
+    if (action === 'admin-status-refresh') {
+      loadAdminStatus();
+      return;
+    }
+    if (action === 'admin-toggle-enabled') {
+      adminToggleEnabled();
+      return;
+    }
     if (action === 'pevent') {
       var eid = btn.getAttribute('data-event');
-      var evs = (state.practicalData && state.practicalData.events) || [];
+      var evs = liveEvents();
       var target = null;
       for (var i = 0; i < evs.length; i++) if (evs[i].id === eid) target = evs[i];
       if (!target || target.status !== 'ready') return;
@@ -1761,6 +2160,11 @@
     else if (action === 'reset-practical') {
       requestResetPractical();
     }
+  }
+
+  function onPracticalInput(e) {
+    var t = e.target;
+    if (t && t.id === 'admin-pin-input') adminPinMemory = t.value;
   }
 
   function onPracticalChange(e) {
@@ -1927,11 +2331,42 @@
     els.viewPractice.addEventListener('click', onPracticeClick);
     els.viewPractical.addEventListener('click', onPracticalClick);
     els.viewPractical.addEventListener('change', onPracticalChange);
+    els.viewPractical.addEventListener('input', onPracticalInput);
+    els.viewPractical.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || !e.target || !e.target.matches) return;
+      if (e.target.matches('[data-testid="student-pin-input"]')) {
+        e.preventDefault();
+        var pinBtn = els.viewPractical.querySelector('[data-action="submit-pin"]');
+        if (pinBtn) pinBtn.click();
+      }
+    });
+    // 실기·구술 영역 복사 방지 보조 (다른 탭에는 적용하지 않음)
+    els.viewPractical.addEventListener('contextmenu', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.prac-protect')) e.preventDefault();
+    });
+    els.viewPractical.addEventListener('dragstart', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.prac-protect')) e.preventDefault();
+    });
     els.viewNotes.addEventListener('click', onNotesClick);
     els.viewGuide.addEventListener('click', onGuideClick);
     els.viewGuide.addEventListener('change', onGuideChange);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !els.modalRoot.hidden) closeModal();
+    });
+    // 탭을 닫거나 앱이 백그라운드로 가면 메모리의 원문을 즉시 비운다
+    window.addEventListener('pagehide', function () {
+      clearLiveContent();
+      if (els.viewPractical) els.viewPractical.innerHTML = '';
+      livePin = '';
+      adminPinMemory = '';
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        clearLiveContent();
+        if (els.viewPractical) els.viewPractical.innerHTML = '';
+      } else if (state.view === 'practical') {
+        refreshLiveContent();
+      }
     });
   }
 
@@ -1947,25 +2382,19 @@
 
     bindTabs();
 
-    var practicalPromise = fetch('data/practical_oral.json', { cache: 'no-cache' })
-      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
-      .catch(function () { return null; });
-
     fetch('data/questions.json', { cache: 'no-cache' })
       .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
       .then(function (data) {
         if (!Array.isArray(data)) throw new Error('문제 데이터 형식 오류');
         loadQuestions(data);
-        return practicalPromise.then(function (pd) {
-          state.practicalData = pd;
-          if (state.view === 'practical') renderPracticalView();
-          else renderView('exam');
-          if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function () {
-              navigator.serviceWorker.register('./sw.js').catch(function () { /* 오프라인 캐시는 선택 사항 */ });
-            });
-          }
-        });
+        renderView('exam');
+        if ('serviceWorker' in navigator) {
+          var registerSw = function () {
+            navigator.serviceWorker.register('./sw.js').catch(function () { /* 오프라인 캐시는 선택 사항 */ });
+          };
+          if (document.readyState === 'complete') registerSw();
+          else window.addEventListener('load', registerSw);
+        }
       })
       .catch(function (err) {
         els.viewExam.innerHTML = '<div class="card"><div class="empty-state"><b>문제 데이터를 불러오지 못했습니다.</b>' + esc(String(err && err.message ? err.message : err)) + '<br>인터넷 연결을 확인한 뒤 새로고침해 주세요.</div></div>';
