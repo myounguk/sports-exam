@@ -8,6 +8,6 @@
  * 주의: 관리자 PIN·학생 PIN은 이 파일에 적지 않습니다. (서버 스크립트 속성 / 비공개 시트 설정)
  */
 window.SPORTS_EXAM_CONFIG = {
-  apiUrl: '',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbyY4_DOPFMpjn2nuaGeVFNoP_4oBN4xCb9dTUjOXIsZTq84DRe6nRe0fnemlRV2ipLqTA/exec',
   sheetUrl: 'https://docs.google.com/spreadsheets/d/1TDgOEc1wyzeyrV2T9ap6DKVwZKtH1xFURaGFVNPyaCw/edit'
 };
