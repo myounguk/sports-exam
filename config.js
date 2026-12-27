@@ -1,4 +1,4 @@
-/* 스포츠지도사 모의고사 — 공개 설정 (v1.5.0)
+/* 스포츠지도사 모의고사 — 공개 설정 (v1.5.1)
  *
  * 실기·구술 자료는 공개 저장소에 두지 않습니다.
  * 비공개 Google Sheets + Apps Script( downloads/sports-exam-sheets-Code.txt )를 배포한 뒤

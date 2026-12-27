@@ -1,8 +1,8 @@
-/* 스포츠지도사 필기 온라인 모의고사 — 오프라인 캐시 (network-first, v1.5.0)
+/* 스포츠지도사 필기 온라인 모의고사 — 오프라인 캐시 (network-first, v1.5.1)
  * 실기·구술 비공개 API(script.google.com / googleusercontent.com / ?action=)는
  * 서비스워커가 절대 저장하지 않고 Network Only(cache: 'no-store')로 통과시킨다.
  */
-var CACHE_NAME = 'sports-exam-v1.5.0';
+var CACHE_NAME = 'sports-exam-v1.5.1';
 var ASSETS = [
   './',
   './index.html',

@@ -1070,6 +1070,7 @@ main {
 .chip.chip-soon { opacity: .74; cursor: not-allowed; background: #f4f6f9; }
 .badge-soon { background: #f1eef7; color: #5b4a86; }
 .sub-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-top: 12px; }
+.sub-seg.single { grid-template-columns: 1fr; }
 .sub-seg button { min-height: 46px; white-space: normal; line-height: 1.28; font-size: 12.5px; padding: 6px 4px; letter-spacing: -.02em; word-break: keep-all; }
 .sub-seg button[aria-pressed="true"] { background: var(--navy-2); color: #fff; box-shadow: 0 1px 2px rgba(15, 37, 68, .16); }
 
@@ -1115,6 +1116,7 @@ main {
 .oral-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 .obadge { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .obadge-rules { background: #e8f0fb; color: #174a8c; }
+.obadge-coaching { background: #fff1dc; color: #8a4b00; }
 .obadge-firstaid { background: #fdeaea; color: #a3202a; }
 .obadge-training { background: #e6f6f0; color: #0b6b52; }
 .obadge-pedagogy { background: #f3ecfb; color: #5b3b8c; }

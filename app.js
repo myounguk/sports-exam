@@ -1405,11 +1405,12 @@
   };
   var ORAL_CAT_META = {
     '규정': { id: 'rules', name: '규정', score: '규정 40점' }, 'rules': { id: 'rules', name: '규정', score: '규정 40점' },
+    '지도·실기': { id: 'coaching', name: '지도·실기', score: '지도방법 40점' }, 'coaching': { id: 'coaching', name: '지도·실기', score: '지도방법 40점' },
     '응급처치': { id: 'firstaid', name: '응급처치', score: '지도방법 40점' }, 'firstaid': { id: 'firstaid', name: '응급처치', score: '지도방법 40점' },
     '운동·트레이닝': { id: 'training', name: '운동·트레이닝', score: '지도방법 40점' }, '운동': { id: 'training', name: '운동·트레이닝', score: '지도방법 40점' }, 'training': { id: 'training', name: '운동·트레이닝', score: '지도방법 40점' },
     '생활체육': { id: 'pedagogy', name: '생활체육', score: '지도방법 40점' }, 'pedagogy': { id: 'pedagogy', name: '생활체육', score: '지도방법 40점' }
   };
-  var ORAL_CAT_ORDER = ['rules', 'firstaid', 'training', 'pedagogy'];
+  var ORAL_CAT_ORDER = ['rules', 'coaching', 'firstaid', 'training', 'pedagogy'];
 
   function hashStr(s) {
     var h = 0;
@@ -1727,6 +1728,8 @@
 
     var ev = practicalEvent(null, events);
     var p = state.practical;
+    // 실기 자료 없이 구술만 있는 종목은 구술 화면을 바로 연다
+    if (ev && !(ev.practical.items || []).length && (ev.oral.items || []).length) p.sub = 'oral';
     var html = '<p class="page-lead">종목별 <b>실기 체크포인트</b>와 <b>구술 모범답안</b>으로 실기·구술 시험을 연습합니다. 체크한 항목과 자신 있음·다시 보기 표시는 이 기기에 저장됩니다.</p>';
     html += '<div class="prac-protect" data-testid="practical-ready">';
     if (liveNotice) html += '<div class="notice" data-testid="live-notice">' + esc(liveNotice) + '</div>';
@@ -1752,19 +1755,23 @@
     var chips = list.map(function (e) {
       var ready = e.status === 'ready';
       var pressed = ev && e.id === ev.id;
+      var oralCount = (e.oral && e.oral.items || []).length;
       var badge = ready
-        ? '<span class="badge badge-level">' + esc(e.level || '') + '</span>'
+        ? (e.level ? '<span class="badge badge-level">' + esc(e.level) + '</span>'
+          : '<span class="badge badge-level">구술 ' + oralCount + '문항</span>')
         : '<span class="badge badge-soon">자료 준비 중</span>';
       return '<button type="button" class="chip' + (ready ? '' : ' chip-soon') + '" data-action="pevent" data-event="' + esc(e.id) + '" aria-pressed="' + (pressed ? 'true' : 'false') + '"' + (ready ? '' : ' disabled') + ' data-testid="event-' + esc(e.id) + '">' + esc(e.name) + ' ' + badge + '</button>';
     }).join('');
     var sub = state.practical.sub;
+    var hasPrac = !!(ev && (ev.practical.items || []).length);
     return '<section class="card" data-testid="event-card">' +
       '<div class="prac-label">종목 선택</div>' +
       '<div class="chips" data-testid="event-chips">' + chips + '</div>' +
-      '<div class="seg sub-seg" role="group" aria-label="실기·구술 구분">' +
-        '<button type="button" data-action="psub" data-sub="practical" aria-pressed="' + (sub === 'practical' ? 'true' : 'false') + '" data-testid="sub-practical">실기 체크리스트 &amp; 모의 세트</button>' +
+      '<div class="seg sub-seg' + (hasPrac ? '' : ' single') + '" role="group" aria-label="실기·구술 구분">' +
+        (hasPrac ? '<button type="button" data-action="psub" data-sub="practical" aria-pressed="' + (sub === 'practical' ? 'true' : 'false') + '" data-testid="sub-practical">실기 체크리스트 &amp; 모의 세트</button>' : '') +
         '<button type="button" data-action="psub" data-sub="oral" aria-pressed="' + (sub === 'oral' ? 'true' : 'false') + '" data-testid="sub-oral">구술 플래시카드 &amp; 모의 구술</button>' +
       '</div>' +
+      (hasPrac ? '' : '<p class="small muted sub-note" data-testid="sub-note" style="margin:8px 0 0">이 종목은 구술 자료만 제공합니다.</p>') +
     '</section>';
   }
 
@@ -1810,7 +1817,7 @@
     var html = '<section class="card prac-summary" data-testid="practical-summary">' +
       '<div class="prac-summary-head">' +
         '<div>' +
-          '<h2 class="prac-h2">' + esc(ev.name + ' ' + ev.level + ' 실기 체크리스트') + '</h2>' +
+          '<h2 class="prac-h2">' + esc(ev.name + (ev.level ? ' ' + ev.level : '') + ' 실기 체크리스트') + '</h2>' +
           '<p class="small muted prac-summary-sub">동작 ' + items.length + '개 · 체크포인트 ' + totalCp + '개 · 모의 세트 ' + sets.length + '개(' + esc(setRange) + ')</p>' +
         '</div>' +
         '<div class="prac-total"><b data-testid="practical-total-progress">' + doneCp + ' / ' + totalCp + '</b><span>전체 체크</span></div>' +
@@ -1876,7 +1883,7 @@
     var html = '<section class="card oral-summary" data-testid="oral-summary">' +
       '<div class="prac-summary-head">' +
         '<div>' +
-          '<h2 class="prac-h2">' + esc(ev.name + ' ' + ev.level + ' 구술 플래시카드') + '</h2>' +
+          '<h2 class="prac-h2">' + esc(ev.name + (ev.level ? ' ' + ev.level : '') + ' 구술 플래시카드') + '</h2>' +
           '<p class="small muted prac-summary-sub">문항 ' + items.length + '개 · ' + esc(catSummary) + '</p>' +
         '</div>' +
         '<div class="prac-total"><b><span data-testid="oral-conf-count">' + confCount + '</span> / <span data-testid="oral-review-count">' + reviewCount + '</span></b><span>자신 있음 / 다시 보기</span></div>' +
@@ -1889,7 +1896,7 @@
     html += '<section class="card mock-oral-card" data-testid="mock-oral-card">';
     if (!p.mock) {
       html += '<h3 class="prac-h3">랜덤 4문항 모의 구술</h3>' +
-        '<p class="small muted" style="margin:4px 0 10px">실제 구술 배점처럼 <b>규정 2문항 40점</b> + <b>지도방법(운동·응급·생활체육) 2문항 40점</b>을 자동으로 뽑아 한 문제씩 연습합니다.</p>' +
+        '<p class="small muted" style="margin:4px 0 10px">실제 구술 배점처럼 <b>규정 2문항 40점</b> + <b>지도방법(' + esc(cats.filter(function (c) { return c.id !== 'rules'; }).map(function (c) { return c.name; }).join('·') || '지도방법') + ') 2문항 40점</b>을 자동으로 뽑아 한 문제씩 연습합니다.</p>' +
         '<button type="button" class="btn btn-primary btn-block" data-action="start-mock" data-testid="start-mock">4문항 모의 구술 시작</button>';
     } else if (p.mock.done) {
       html += renderMockOralResult(ev, p.mock);
@@ -2072,12 +2079,17 @@
       if (!target || target.status !== 'ready') return;
       p.eventId = eid;
       p.pSet = null;
+      p.pGroup = 'all';
+      p.oCat = 'all';
       p.oReveal = {};
       p.mock = null;
+      if (!(target.practical.items || []).length && (target.oral.items || []).length) p.sub = 'oral';
       renderPracticalView();
     }
     else if (action === 'psub') {
-      p.sub = btn.getAttribute('data-sub');
+      var nextSub = btn.getAttribute('data-sub');
+      if (nextSub === 'practical' && ev && !(ev.practical.items || []).length) nextSub = 'oral';
+      p.sub = nextSub;
       renderPracticalView();
       window.scrollTo(0, 0);
     }
